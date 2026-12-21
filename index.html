@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111c24">
+<meta name="description" content="我第一次靠画画挣钱，挣了三十块。人家要我把自己家擦掉。2006 年，深圳湾边的一个暑假。">
+<title>夏天的背面</title>
+<script>window.RELEASE={"img":"webp","audio":"mp3","version":"v03-c2319ccaa271fa"};</script>
+<link rel="icon" href="data:,">
+<link rel="preload" as="image" href="imagegen/cover.webp" fetchpriority="high">
+<link rel="preload" as="image" href="imagegen/title.webp" fetchpriority="high">
+<style>
+html,body{margin:0;background:#0c161b}#boot{position:fixed;inset:0;z-index:4000;color:#ecf5fb;background:radial-gradient(ellipse at 60% 0,#274352,#13212b 84%);display:grid;place-items:center;text-align:center;font:14px/2 "Microsoft YaHei UI",sans-serif;letter-spacing:.1em;opacity:1;transition:opacity .38s}#boot[hidden]{display:none}#boot .loadbrand{font:normal clamp(20px,2.2vw,38px)/2 "STZhongsong",SimSun,serif;letter-spacing:.3em;padding-left:.3em;color:#ffffed}#boot button{background:#eef8fc;border:1px solid white;border-radius:5px;color:#19435b;padding:6px 18px;margin:10px 0;cursor:pointer}#boot p{color:#d7e4e7;font-size:13px;margin:.4em}#boot progress{display:block;margin:1em auto;width:180px;height:5px;accent-color:#aad5e9}
+</style>
+<script>
+window.startupIssues=[];
+window.addEventListener('error',function(e){
+ if(e.target?.matches?.('script[src],link[rel=stylesheet]'))window.startupIssues.push(e.target);
+},true);
+</script>
+<link rel="stylesheet" href="style.css?v=v03-c2319ccaa271fa" integrity="sha256-Fk/Qzt20M/qSHZgsP+2u2ETFlLxfUbislcS1Vncj018=">
+<link rel="stylesheet" href="motion.css?v=v03-c2319ccaa271fa" integrity="sha256-pCnXE8WrMC0xPv1YDDtAuSiI2gBzZguPD2s8eKQo5IU=">
+</head>
+<body>
+<div id="boot" role="status"><div><div class="loadbrand">夏天的背面</div><progress id="progress" value="0" max="3"></progress><p id="reading">正在装入磁带</p><button hidden onclick="location.reload()">重新打开</button><noscript>请用支持 JavaScript 的浏览器打开。</noscript></div></div>
+<main id="game" aria-label="夏天的背面">
+ <div id="lens" aria-hidden="true">
+  <div id="scene"></div>
+  <div id="signal"></div>
+  <div id="props"></div>
+ </div>
+ <div id="stage"></div>
+ <div id="layer"></div>
+ <div id="toast" role="status"></div>
+ <div id="soundHint" hidden></div>
+ <div id="waiting" hidden></div>
+</main>
+<script src="boot.js?v=v03-c2319ccaa271fa" integrity="sha256-ma9TraSiGw7zehC9XSNPWMb8H7jCKa/4UHDOyMumfkE="></script>
+<script src="story.js?v=v03-c2319ccaa271fa" integrity="sha256-+paWeEhEEgEtTSrl4+EWPH1xUf88xWiZwfc5A0/L0s4="></script>
+<script src="signal.js?v=v03-c2319ccaa271fa" integrity="sha256-CDRjdDCD1BdIt48sr2vMGbr7AmbtByOO3EBNc4nKimc="></script>
+<script src="motion.js?v=v03-c2319ccaa271fa" integrity="sha256-OgkZIv9KoTF4TfXNDLhLwzjwfHuBny3glL4MRSLj2SQ="></script>
+<script src="game.js?v=v03-c2319ccaa271fa" integrity="sha256-HnAd2/zKGQLarzqtObRu4moMQp8Cr9k4gCQFvnQNO+w="></script>
+<script>
+function loadIssue(){
+ const el=document.getElementById('boot');el.hidden=false;el.style.opacity='1';
+ document.getElementById('reading').textContent=RELEASE.version==='local'?'请先解压完整的游戏文件夹，再打开游戏。':'有些文件没有收到，连接恢复后可以重试。';
+ el.querySelector('button').hidden=false;
+}
+if(startupIssues.length||!window.runSummer)loadIssue();
+else window.runSummer().catch(loadIssue);
+</script>
+<script>
+(() => {
+  'use strict';
+  const version="v03-c2319ccaa271fa",total=84,channel='summer-cache';
+  const dispatch=(name,detail)=>document.dispatchEvent(new CustomEvent(name,{detail}));
+  const progress=(done,failed)=>dispatch('cacheprogress',{done,total,failed});
+  const mode=(state,reason='')=>dispatch('cachemode',{state,version,reason});
+  const net=navigator.connection;
+  const metered=()=>!!(net?.saveData||net?.type==='cellular'||['slow-2g','2g','3g'].includes(net?.effectiveType)||
+    (!['wifi','ethernet'].includes(net?.type)&&(navigator.userAgentData?.mobile||/Android|Mobi|iPhone|iPad/i.test(navigator.userAgent)||matchMedia('(pointer:coarse)').matches)));
+  const sw=navigator.serviceWorker;
+  let reg,busy=false,manual=false,updated=false,switching=false,reason='';
+  const send=(op,force=false)=>{
+    const target=reg?.active;
+    if(!target)return;
+    const full=force||!metered();
+    const loaded=!full&&op==='warm'?[...new Set(performance.getEntriesByType('resource').filter(e=>e.name.startsWith(reg.scope)&&e.name.includes('/imagegen/')).map(e=>e.name))]:[];
+    target.postMessage({channel,version,op,manual:force,full,loaded});
+  };
+  function updateFound(){
+    updated=true;
+    mode('update',reason);
+  }
+  // Messages to a waiting worker cannot use the active worker's channel.
+  // Acknowledge preparation first, then wait for this tab's actual controller.
+  function ask(target,op,complete=false){
+    return new Promise((ok,bad)=>{
+      const {port1,port2}=new MessageChannel();
+      const stop=()=>{clearTimeout(timer);port1.close()};
+      const timer=setTimeout(()=>{stop();bad(Error('更新超时'))},45000);
+      port1.onmessage=e=>{
+        stop();
+        if(e.data?.ok)ok(e.data);
+        else bad(Error('更新未准备好'));
+      };
+      try{target.postMessage({channel,version,op,complete,full:!metered()},[port2])}
+      catch(err){stop();bad(err)}
+    });
+  }
+  function controlled(target){
+    return new Promise((ok,bad)=>{
+      function check(){
+        if(sw.controller===target&&target.state==='activated')finish(true);
+        else if(target.state==='redundant')finish(false);
+      }
+      function finish(success){
+        clearTimeout(timer);
+        sw.removeEventListener('controllerchange',check);
+        target.removeEventListener('statechange',check);
+        success?ok():bad(Error('接管失败'));
+      }
+      const timer=setTimeout(()=>finish(false),15000);
+      sw.addEventListener('controllerchange',check);
+      target.addEventListener('statechange',check);
+      check();
+    });
+  }
+  document.addEventListener('cacheupdate',async()=>{
+    if(!sw||switching)return;
+    switching=true;reason='switching';updateFound();
+    try{
+      reg=await sw.getRegistration(location.href);
+      const next=reg?.waiting||reg?.active;
+      if(!next)throw Error('离线服务未就绪');
+      const before=next===reg.waiting&&reg.active?await ask(reg.active,'preserve'):null;
+      const rev=await ask(next,'promote',!!before?.complete);
+      if(rev.version===version)throw Error('当前已是相同版本');
+      await controlled(next);
+      location.reload();
+    }catch{
+      switching=false;reason='retry';updateFound();
+    }
+  });
+  // Another tab may have opted in. Only this tab's own button can reload it.
+  sw?.addEventListener('controllerchange',()=>{if(!switching&&reg)send('warm')});
+  async function start(){
+    if(busy)return;
+    if(!sw||!isSecureContext||!/^https?:$/.test(location.protocol)){mode('unsupported');return}
+    busy=true;
+    try{
+      const scope=new URL('./',location.href).href;
+      reg=await sw.register('sw.js',{scope,updateViaCache:'none'});
+      if(reg.waiting)updateFound();
+      function observe(){
+        const incoming=reg.installing;
+        if(!incoming)return;
+        incoming.addEventListener('statechange',()=>{
+          if(incoming.state==='installed'&&reg.active)updateFound();
+        });
+      }
+      observe();reg.addEventListener('updatefound',observe);
+      if(!reg.active){
+        await new Promise((ok,bad)=>{
+          let interval;
+          const limit=setTimeout(()=>{clearInterval(interval);bad(Error('离线功能初始化超时'))},42000);
+          interval=setInterval(()=>{
+            if(reg.active||!reg.installing){clearInterval(interval);clearTimeout(limit);reg.active?ok():bad(Error('离线安装失败'))}
+          },80);
+        });
+      }
+      send('warm',manual);
+      manual=false;
+    }catch{progress(0,total);mode('error')}
+    finally{busy=false}
+  }
+  sw?.addEventListener('message',event=>{
+    const data=event.data;
+    if(data?.channel!==channel)return;
+    if(data.version!==version||data.state==='update'){updateFound();return}
+    progress(data.done,data.failed);
+    mode(updated?'update':data.state,reason);
+  });
+  document.addEventListener('cacheagain',()=>{
+    if(reg?.active&&!busy)send('warm',true);
+    else{manual=true;start()}
+  });
+  window.addEventListener('online',()=>reg?.active?send('warm'):start());
+  net?.addEventListener('change',()=>send(metered()?'pause':'warm'));
+  const init=()=>{progress(0,0);if(metered())mode('manual');start()};
+  if(document.readyState==='complete')setTimeout(init,0);
+  else addEventListener('load',init,{once:true});
+})();
+
+
+</script>
+</body>
+</html>
