@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#111c24">
 <meta name="description" content="我第一次靠画画挣钱，挣了三十块。人家要我把自己家擦掉。2006 年，深圳湾边的一个暑假。">
 <title>夏天的背面</title>
-<script>window.RELEASE={"img":"webp","audio":"mp3","version":"v041-4378773dd7a8ff"};</script>
+<script>window.RELEASE={"img":"webp","audio":"mp3","version":"v05-768f9929c00b08"};</script>
 <link rel="icon" href="data:,">
 <link rel="preload" as="image" href="imagegen/cover.webp" fetchpriority="high">
 <link rel="preload" as="image" href="imagegen/title.webp" fetchpriority="high">
@@ -19,8 +19,8 @@ window.addEventListener('error',function(e){
  if(e.target?.matches?.('script[src],link[rel=stylesheet]'))window.startupIssues.push(e.target);
 },true);
 </script>
-<link rel="stylesheet" href="style.css?v=v041-4378773dd7a8ff" integrity="sha256-Fk/Qzt20M/qSHZgsP+2u2ETFlLxfUbislcS1Vncj018=">
-<link rel="stylesheet" href="motion.css?v=v041-4378773dd7a8ff" integrity="sha256-g1JSnGgmRzr3vq+09J5VrVR9bGMLp/aBjZJyDj/KV18=">
+<link rel="stylesheet" href="style.css?v=v05-768f9929c00b08" integrity="sha256-ctNhnt6XdabCIrwG3EzlevsUdeu1q6c9JD7nMUH1uHY=">
+<link rel="stylesheet" href="motion.css?v=v05-768f9929c00b08" integrity="sha256-StSYXuUWugzS35cRs2fwoM0VQHwuhdZa3XwLdkr5zJU=">
 </head>
 <body>
 <div id="boot" role="status"><div><div class="loadbrand">夏天的背面</div><progress id="progress" value="0" max="3"></progress><p id="reading">正在装入磁带</p><button hidden onclick="location.reload()">重新打开</button><noscript>请用支持 JavaScript 的浏览器打开。</noscript></div></div>
@@ -36,11 +36,11 @@ window.addEventListener('error',function(e){
  <div id="soundHint" hidden></div>
  <div id="waiting" hidden></div>
 </main>
-<script src="boot.js?v=v041-4378773dd7a8ff" integrity="sha256-LzlXskUB1ehpaV+FOTZCT/WUjaaBPMLR1NxG0krPgow="></script>
-<script src="story.js?v=v041-4378773dd7a8ff" integrity="sha256-rTofHxtzYfMsnxH3IhzBuhbKt4lmqYmGKXgUMIdwYJQ="></script>
-<script src="signal.js?v=v041-4378773dd7a8ff" integrity="sha256-CDRjdDCD1BdIt48sr2vMGbr7AmbtByOO3EBNc4nKimc="></script>
-<script src="motion.js?v=v041-4378773dd7a8ff" integrity="sha256-FKgxl5oEe5vFvHxBYHYjbMWO9X1RUHg4PEgxwue6C7M="></script>
-<script src="game.js?v=v041-4378773dd7a8ff" integrity="sha256-MMRCWA0rD9jqC6E2GHAybMhZgdFfu5OnKzFbkHHpKg8="></script>
+<script src="boot.js?v=v05-768f9929c00b08" integrity="sha256-LzlXskUB1ehpaV+FOTZCT/WUjaaBPMLR1NxG0krPgow="></script>
+<script src="story.js?v=v05-768f9929c00b08" integrity="sha256-fI7/ZYt3fOUPq+JfZEVn0wer6vVieZIaKMQ4nXyd9pw="></script>
+<script src="signal.js?v=v05-768f9929c00b08" integrity="sha256-swqw/G6nm2TTc/0CvF3GaOU4ur/mqmCKyxXzZT8r21k="></script>
+<script src="motion.js?v=v05-768f9929c00b08" integrity="sha256-AHOd5bSg1fSQO8eIZsrBMnkG86TUwMYfMllLTeGqwWU="></script>
+<script src="game.js?v=v05-768f9929c00b08" integrity="sha256-1in8PSo7gI1tkPNbyqoPYGTJN6pWnLCGl7+5GgltfXQ="></script>
 <script>
 function loadIssue(){
  const el=document.getElementById('boot');el.hidden=false;el.style.opacity='1';
@@ -53,7 +53,7 @@ else window.runSummer().catch(loadIssue);
 <script>
 (() => {
   'use strict';
-  const version="v041-4378773dd7a8ff",total=84,channel='summer-cache';
+  const version="v05-768f9929c00b08",total=93,channel='summer-cache';
   const dispatch=(name,detail)=>document.dispatchEvent(new CustomEvent(name,{detail}));
   const progress=(done,failed)=>dispatch('cacheprogress',{done,total,failed});
   const mode=(state,reason='')=>dispatch('cachemode',{state,version,reason});
@@ -69,17 +69,107 @@ else window.runSummer().catch(loadIssue);
     const loaded=!full&&op==='warm'?[...new Set(performance.getEntriesByType('resource').filter(e=>e.name.startsWith(reg.scope)&&e.name.includes('/imagegen/')).map(e=>e.name))]:[];
     target.postMessage({channel,version,op,manual:force,full,loaded});
   };
-  function updateFound(){
+  // Cache availability and software freshness are independent. A failed network
+  // check must not change an already usable offline edition to "missing files".
+  let checking=null,starting=null,lastCheck=0,readyVersion='',lastStatus;
+  const watches=new WeakSet();
+  function status(state){
+    const info=Object.freeze({state,version,nextVersion:readyVersion});
+    if(lastStatus?.state!==state||lastStatus?.nextVersion!==readyVersion){
+      lastStatus=info;
+      dispatch('summerupdate',info)
+    }
+    return info
+  }
+  function updateFound(candidate=''){
+    if(candidate&&candidate!==version)readyVersion=candidate;
     updated=true;
     mode('update',reason);
+    return status('ready')
   }
+  async function identify(target){
+    if(!target)return;
+    try{
+      const rev=await ask(target,'identity',false,2000);
+      if(rev.version!==version)return updateFound(rev.version)
+    }catch{/* An earlier edition may not expose the identity message. */}
+  }
+  function observe(){
+    const worker=reg?.installing;
+    if(!worker||watches.has(worker))return;
+    watches.add(worker);
+    const upgrading=!!reg.active;
+    if(upgrading&&!updated)status('checking');
+    const changed=()=>{
+      if(!['installed','activating','activated','redundant'].includes(worker.state))return;
+      worker.removeEventListener('statechange',changed);
+      if(!upgrading)return;
+      if(worker.state==='redundant'){
+        if(!updated&&!reg?.installing)status(navigator.onLine?'failed':'offline');
+      }else identify(worker)
+    };
+    worker.addEventListener('statechange',changed);
+    changed()
+  }
+  function settle(worker){
+    return new Promise(resolve=>{
+      const stop=()=>{
+        clearTimeout(timeout);
+        worker.removeEventListener('statechange',changed);
+        resolve(worker.state)
+      };
+      const changed=()=>{if(worker.state!=='installing')stop()};
+      const timeout=setTimeout(stop,60000);
+      worker.addEventListener('statechange',changed);changed()
+    })
+  }
+  async function inspect(){
+    if(!sw||!isSecureContext||!/^https?:$/.test(location.protocol))return status('unsupported');
+    if(updated)return updateFound();
+    if(navigator.onLine===false)return status('offline');
+    status('checking');lastCheck=Date.now();
+    try{
+      if(!reg)await start();
+      if(!reg)throw Error('无法检查');
+      if(!reg.installing&&!reg.waiting)await reg.update();
+      const worker=reg.installing;
+      if(worker){
+        observe();
+        const state=await settle(worker);
+        if(updated)return updateFound();
+        if(state==='installing')return status('checking');
+        if(state==='redundant'&&!reg.waiting)return status(navigator.onLine?'failed':'offline')
+      }
+      if(updated)return updateFound();
+      const target=reg.waiting||reg.active;
+      if(!target)throw Error('版本尚未就绪');
+      const rev=await ask(target,'identity',false,4500);
+      if(rev.version!==version)return updateFound(rev.version);
+      return updated?updateFound():status('current')
+    }catch{
+      return updated?updateFound():status(navigator.onLine?'failed':'offline')
+    }
+  }
+  function check(){
+    if(!checking)checking=Promise.resolve().then(inspect).finally(()=>{checking=null});
+    return checking
+  }
+  window.SummerUpdate=Object.freeze({check,get status(){return lastStatus}});
+  function whenVisible(){
+    if(document.hidden||updated||switching||!navigator.onLine||Date.now()-lastCheck<60000)return;
+    check()
+  }
+  document.addEventListener('visibilitychange',whenVisible);
+  window.addEventListener('focus',whenVisible);
+  window.addEventListener('pageshow',e=>{if(e.persisted)whenVisible()});
+  setInterval(()=>{if(document.querySelector('.mainPlay'))whenVisible()},15*60*1000);
   // Messages to a waiting worker cannot use the active worker's channel.
   // Acknowledge preparation first, then wait for this tab's actual controller.
-  function ask(target,op,complete=false){
+  function ask(target,op,complete=false,limit=45000){
     return new Promise((ok,bad)=>{
       const {port1,port2}=new MessageChannel();
       const stop=()=>{clearTimeout(timer);port1.close()};
-      const timer=setTimeout(()=>{stop();bad(Error('更新超时'))},45000);
+      const timer=setTimeout(()=>{stop();bad(Error('更新超时'))},limit);
       port1.onmessage=e=>{
         stop();
         if(e.data?.ok)ok(e.data);
@@ -124,23 +214,22 @@ else window.runSummer().catch(loadIssue);
     }
   });
   // Another tab may have opted in. Only this tab's own button can reload it.
-  sw?.addEventListener('controllerchange',()=>{if(!switching&&reg)send('warm')});
-  async function start(){
-    if(busy)return;
+  sw?.addEventListener('controllerchange',()=>{
+    if(!switching&&reg){send('warm');identify(sw.controller)}
+  });
+  function start(){
+    if(!starting)starting=register().finally(()=>{starting=null});
+    return starting
+  }
+  async function register(){
     if(!sw||!isSecureContext||!/^https?:$/.test(location.protocol)){mode('unsupported');return}
     busy=true;
     try{
       const scope=new URL('./',location.href).href;
       reg=await sw.register('sw.js',{scope,updateViaCache:'none'});
-      if(reg.waiting)updateFound();
-      function observe(){
-        const incoming=reg.installing;
-        if(!incoming)return;
-        incoming.addEventListener('statechange',()=>{
-          if(incoming.state==='installed'&&reg.active)updateFound();
-        });
-      }
+      if(reg.waiting)identify(reg.waiting);
       observe();reg.addEventListener('updatefound',observe);
+      if(reg.active&&!reg.waiting&&!reg.installing&&!updated)check();
       if(!reg.active){
         await new Promise((ok,bad)=>{
           let interval;
@@ -158,7 +247,7 @@ else window.runSummer().catch(loadIssue);
   sw?.addEventListener('message',event=>{
     const data=event.data;
     if(data?.channel!==channel)return;
-    if(data.version!==version||data.state==='update'){updateFound();return}
+    if(data.version!==version||data.state==='update'){updateFound(data.version);return}
     reported=true;
     progress(data.done,data.failed);
     mode(updated?'update':data.state,reason);
@@ -167,7 +256,7 @@ else window.runSummer().catch(loadIssue);
     if(reg?.active&&!busy)send('warm',true);
     else{manual=true;start()}
   });
-  window.addEventListener('online',()=>reg?.active?send('warm'):start());
+  window.addEventListener('online',()=>{if(reg?.active)send('warm');else start();check()});
   net?.addEventListener('change',()=>send(metered()?'pause':'warm'));
   // A controlling worker can report a completed cache while media are still loading.
   const init=()=>{

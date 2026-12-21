@@ -6,7 +6,7 @@
 (() => {
   'use strict';
   const W=1680, H=945, clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
-  const opt={amount:78,mode:'tape',motion:true,dream:false};
+  const opt={amount:78,mode:'tape',motion:true,dream:false,scene:''};
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const styles=(node,rules)=>{Object.assign(node.style,rules);return node};
   const fill={position:'absolute',inset:'0',width:'100%',height:'100%',pointerEvents:'none'};
@@ -198,7 +198,7 @@
     const c=sheet(W2,H2);c.drawImage(s,0,0,W2,H2);return styles(c.canvas,fill);
   }
   function cue(name){
-    if(!host||!still||!featureMotion())return;
+    if(!host||!still||!featureMotion()||splice)return;
     const span={shutter:845,drift:1130,dawn:1720,tune:586,cut:654}[name];
     if(!Number.isFinite(span))return;
     clearCue();
@@ -262,6 +262,202 @@
   }
 
 
+  // 梦只留在底片上。窄片取自已调色的场景，既不读回像素，也不移动交互层。
+  // 一次最多保留一张缩小的上一景，等画面合上便归还内存。
+  let fragments=null,echo=null,splice=null,began=0,limited=false;
+  const clamp01=v=>clamp(v,0,1);
+  const ease=v=>{v=clamp01(v);return v*v*(3-2*v)};
+  const wave=(t,period)=>Math.sin(t*6.283185307/period);
+  const regions={
+    lake:0,last:0,lowtide:0,answer:0,send:0,empty:0,dream:0,bluehour:0,
+    bus:1,busStop:1,stop:1,
+    above:2,younger:2,tomorrow:2,
+    tide:3,reverse:3,fold:3,recorded:3,night:3,corridor:3
+  };
+  function clearFragments(){
+    if(fragments&&!fragments.canvas.hidden){
+      fragments.canvas.hidden=true;
+      fragments.clearRect(0,0,fragments.canvas.width,fragments.canvas.height);
+    }
+  }
+  function release(){
+    splice=null;empty(echo);echo=null
+  }
+  function sleep(){
+    release();empty(fragments?.canvas);fragments=null
+  }
+  function calm(){
+    if(!splice)return;
+    release();
+    if(opt.dream&&moving()&&still)renderMemory(clock());
+    else sleep()
+  }
+  function fracture(durationMs,mode='enter'){
+    if(!host||!moving()||limited)return;
+    if(durationMs<=0)return calm();
+    release();clearCue();firstRun=rewind=0;wipe();
+    const span=Number.isFinite(durationMs)?clamp(durationMs,160,12000):4200;
+    splice={time:clock(),span,mode};
+    if(prior&&scene.lastElementChild===source)hold(prior);
+    schedule()
+  }
+  function hold(frame){
+    if(!frame||echo||!splice)return;
+    try{echo=copyFrame(frame,840,472)}catch{/* 低内存时只取本景 */}
+  }
+  function renderMemory(now){
+    if((!opt.dream&&!splice)||limited)return 0;
+    try{return scatter(now)}catch{
+      // 低内存设备上放弃额外的片层，保留基础调色。
+      sleep();limited=true;return 0
+    }
+  }
+  // 同一场景的反复对话不重启波形。水线、车窗、楼层、广播各有自己的节拍。
+  const stillCuts=[
+    [.04,.135,.30,.348,.622,.669,.95],
+    [.054,.137,.256,.39,.553,.712,.83,.967],
+    [.032,.256,.34,.507,.564,.678,.816,.947],
+    [.053,.261,.373,.551,.622,.746,.88,.957]
+  ];
+  const seams=[0,.028,.081,.118,.221,.233,.298,.364,.414,.447,.534,.569,.651,.715,.734,.80,.889,.914,.972,1];
+  function scatter(now){
+    const phase=splice?clamp01((now-splice.time)/splice.span):1;
+    if(phase>=1&&splice)opt.dream?release():sleep();
+    if(!opt.dream&&!splice)return 0;
+    if(!fragments){
+      fragments=sheet(1280,720,false);
+      if(!fragments){sleep();limited=true;return 0}
+      const node=styles(fragments.canvas,fill);
+      node.dataset.memory='';
+      host.insertBefore(node,dust||tracking.canvas)
+    }
+    const g=fragments,bw=g.canvas.width,bh=g.canvas.height;
+    g.canvas.hidden=false;g.clearRect(0,0,bw,bh);
+    const scene=opt.scene||source?.dataset?.name;
+    const kind=regions[scene]??0;
+    const sea=kind===0,bus=kind===1,block=kind===2,radio=kind===3;
+    const t=(now-began)/1000;
+    const level=(tape()?1:.85)*(opt.dream?ease(t/.85):0);
+    const mode=splice?.mode,exit=mode==='exit',inside=mode==='inside';
+    const entry=exit?.22:inside?.3:.39,leave=exit?.25:inside?.43:.51;
+    const bend=mode?ease(phase/entry)*(1-ease((phase-leave)/(1-leave))):0;
+    const surge=bend*(inside?.76:1);
+    const beat=radio?4.9:bus?6.4:block?7.2:7.6;
+    const crest=Math.pow(Math.max(0,wave(t-4.26,beat)),4);
+    const idle=level*(1-bend*.87);
+    // 取景坐标与目标坐标均为画幅的比例。两端都夹在片框内，移位时不露黑边。
+    function cut(image,x,y,w,h,dx,dy,alpha,sx=1,sy=1){
+      if(!image||alpha<.004||w<=0||h<=0)return;
+      const iw=image.width,ih=image.height,sw=Math.min(1,w*sx),sh=Math.min(1,h*sy);
+      const ax=clamp(x+dx,0,1-sw),ay=clamp(y+dy,0,1-sh);
+      g.globalAlpha=clamp01(alpha);
+      g.drawImage(image,ax*iw,ay*ih,sw*iw,sh*ih,Math.round(x*bw),Math.round(y*bh),Math.ceil(w*bw),Math.ceil(h*bh))
+    }
+    // 场景常态下，位移集中于外围、玻璃边沿和水平倒影，主要线索保持可辨。
+    if(idle>.01){
+      const band=stillCuts[kind];
+      const p=wave(t,7.6);
+      for(let j=0;j<band.length;j++){
+        const drift=wave(t+.66*j,9+j*.41);
+        const x=band[j]+drift*(bus?.024:.004);
+        const w=(.012+.009*(j%4))*(1+.37*drift);
+        const y=sea?.02+.1*(j%3):bus?.1+.02*j:block?0:.066;
+        const h=sea?.88-y:bus?.56-y:block?.94:.88;
+        const d=(j%2?1:-1)*(.46+.54*drift);
+        const shift=bus?.089*d-.019:sea?.033*d:.015*d;
+        const lift=block?.205*d:radio?.057*drift:sea?.096*d:.047*drift;
+        const alpha=(.43+crest*.205+.111*drift)*idle;
+        cut(still,x,y,w,h,shift,lift,alpha,.87,sea?.97:1);
+        cut(still,x+w,y,.003,h,-shift*1.6,-lift*.8,alpha+.12);
+        cut(bloom,x+w*.85,y,w*.2,h,shift*.75,-.072,.13*idle,.52,.94);
+      }
+      // 车窗反光从左边几格掠过，过站后还剩一条残影。楼层中的灯却朝下走。
+      if(bus||block){
+        for(let j=0;j<3;j++){
+          const phase=(t/(bus?6.43:8.18)+.38*j)%1;
+          const gate=Math.sin(Math.PI*phase)**2;
+          const x=bus?.43*(1-phase):[.045,.25,.802][j];
+          const y=bus?.041+.032*j:phase*.77;
+          const w=bus?.057+j*.011:.062+j*.023;
+          const h=bus?.485:.217;
+          const dx=bus?.133+.16*phase:.017;
+          const dy=bus?.071*phase:.27*(.5-phase);
+          cut(still,x,y,w,h,dx,dy,gate*.53*idle,.7,.69);
+          cut(still,x+w*.82,y,w*.084,h,-dx,dy,gate*.83*idle,.38,.91)
+        }
+      }
+      if(sea||radio||block){
+        const y0=sea?.498+.036*p:radio?.13+.64*(.5+.5*wave(t-1.8,10)):.236+.031*p;
+        const n=sea?18:radio?10:6;
+        for(let j=0;j<n;j++){
+          const y=y0+j*(sea?.021:radio?.008:.113);
+          const dx=wave(t*.71+j*.23,3.7)*(.019+.028*crest);
+          const x=radio?.01:block?(j%2?.05:.315):.015+j%5*.05;
+          const h=sea?.009+(j%4)*.002:radio?.002+j%3*.004:.014+j%2*.006;
+          const w=radio?.98:block?.62:.74+wave(t,7+j)*.16;
+          cut(still,x,y,w,h,dx,sea?.004*p:radio?0:.05*dx,(sea?.43:radio?.50:.34)*idle,1,sea?.81:1)
+        }
+      }
+      if(sea||radio){
+        const mid=sea?.473+.015*p:.56+.296*wave(t,6.9);
+        for(let j=0;j<12;j++){
+          const dx=.059*wave(t-.19*j,4.17);
+          const strength=(.4+.2*crest)*Math.sin(Math.PI*(j+.5)/12)*idle;
+          const x=j%2?.125:.38;
+          cut(still,x,mid+.0047*j,.48,.0047,dx,radio?.016:.044,strength,.985,.65)
+        }
+      }
+      if(crest>.01){
+        // 磁迹短暂失锁。每条只挪一次，位移始末使用同一条连续包络。
+        for(let j=0;j<8;j++){
+          const y=.105+j*.106+.028*wave(t+j,10);
+          cut(still,.08+.07*(j%5),y,.38+.05*(j%4),.0026+j%3*.003,-.066*wave(t+j*.47,7),0,.74*crest*idle)
+        }
+      }
+    }
+    // 过场中让上下两段底片先错开、停顿，再按不同次序拼合。
+    if(surge>.002){
+      const dir=exit?-1:1;
+      const horizon=sea?.52:block?.43:bus?.585:.48;
+      const knot=horizon+.11*wave(phase-.16,1.3)*dir;
+      for(let i=0;i<seams.length-1;i++){
+        const x=seams[i],w=seams[i+1]-x;
+        const sign=i%2?-1:1;
+        const q=.65+.28*wave(phase+.45*i,.92);
+        const strength=surge*(x<.34?.67:1);
+        const dy=dir*strength*sign*(.084+.034*(i%5)+.019*wave(phase+i,.67))*(block?1.56:bus?.55:1);
+        const dx=dir*strength*(bus?.245:block?.034:.078)*wave(i*.37+phase*(bus?1:.45),1.28);
+        const fold=knot+strength*(.09*wave(i*.43+phase,.9)+sign*.04);
+        const scale=1-strength*(.054+.044*(i%3));
+        cut(still,x,0,w,fold,dx,Math.abs(dy),strength*q,scale,scale);
+        cut(still,x,fold,w,1-fold,-dx,-Math.abs(dy)*.8,strength*(1.15-q/2),scale,scale);
+        const film=echo&&i%3===1?echo:still;
+        const width=Math.min(.019*strength+.003,w*.51);
+        const height=.32+.21*(i%3);
+        cut(film,x,fold-height*.5,width,height,-dx*1.41,dy,strength*(film===echo?.65:.91),.64,.93);
+        cut(still,x+width,fold-height*.5,.002,height,dx*1.85,-dy,strength*.76);
+        cut(bloom,x+width+.002,fold-height*.5,.002,height,dx,-dy,strength*.51);
+      }
+      const head=exit?.82-.62*phase:sea?.483+.074*wave(phase,1):.19+.61*phase;
+      if(radio&&echo){
+        // 夜校与白天走廊在纸背上串影；只取上一景短暂的一条。
+        const gain=surge*Math.sin(phase*Math.PI);
+        cut(echo,.027,head-.054,.89,.118,.071,-.017,.51*gain,.947,.81);
+        cut(echo,.37,head+.084,.62,.025,-.24,-.026,.72*gain,1.08,.57)
+      }
+      for(let j=0;j<24;j++){
+        const k=(j-11.5)/12;
+        const y=head+.26*k*k*k;
+        const strength=surge*(1-.49*Math.abs(k));
+        const dx=strength*(.078*wave(j*.085+phase*.8,1.24)+.019*wave(j+phase*.43,.69))*(radio?1.58:1);
+        const h=.0028+.014*(1-Math.abs(k));
+        const x=.05+.095*(j%4);
+        cut(j%7===2&&echo?echo:still,x,y,.92-x,h,dx,.017*k,strength*.89,.979,.69);
+      }
+    }
+    g.globalAlpha=1;return mode?2:1
+  }
+
   function wipe() {
     if(!tracking||tracking.canvas.hidden)return;
     tracking.canvas.hidden=true;
@@ -293,7 +489,7 @@
     t.globalAlpha=1;
   }
   function stop() {
-    hush();
+    hush();sleep();
     clearTimeout(timer);timer=0;rewind=0;firstRun=0;wipe();
     if(dust)dust.style.transform='';
   }
@@ -302,16 +498,17 @@
     if(!moving()||!still){stop();return}
     const now=clock(),speed=clamp((rewind-now)/694,0,1),tuning=now-tuneAt>=0&&now-tuneAt<586;
     lights(now);
+    const cadence=renderMemory(now);
     const shiftX=Math.floor(random(-15,16)),shiftY=Math.floor(random(-9,10));
     dust.style.transform='translate3d('+shiftX+'px,'+shiftY+'px,0)';
     if(speed>0)dropout(now-(rewind-694),Math.sin(Math.PI*speed*.964)**.81);
     else if(tuning)tune(now-tuneAt);
-    else if(tape()&&now>nextSkip){
+    else if(!splice&&tape()&&now>nextSkip){
       if(!firstRun)firstRun=now;
       if(now-firstRun<105)dropout(now,0);
       else{nextSkip=now+random(4450,9300)/(opt.dream?1.48:1);firstRun=0;wipe()}
     }else wipe();
-    timer=setTimeout(tick,speed>0||tuning?43:firstRun?63:tape()?88:124);
+    timer=setTimeout(tick,speed>0||tuning||cadence===2?43:firstRun?63:cadence?74:tape()?88:124);
   }
   function animate() {
     if(!moving()||!still){stop();return}
@@ -343,6 +540,8 @@
     host.insertBefore(bloom,scan);
     kill(scan);
     const fade=change&&img.getAnimations?.().find(a=>a.animationName==='appear'&&a.playState!=='finished');
+    if(change)hold(still);
+    began=clock();clearFragments();
     empty(prior);prior=still;
     stamp=tag;still=photo;source=img;
     plate.appendChild(photo);
@@ -382,7 +581,7 @@
       unmount();
       scene=document.getElementById('scene');
       if(!scene)return;
-      host=node;dead=false;
+      host=node;dead=limited=false;
       styles(host,{...fill,isolation:'isolate',overflow:'hidden',contain:'paint',opacity:'0'});
       host.setAttribute('aria-hidden','true');
       plate=styles(document.createElement('div'),fill);
@@ -401,6 +600,11 @@
       schedule();
     },
     set(next={}){
+      const nextScene=typeof next.scene==='string'?next.scene:opt.scene;
+      if(nextScene!==opt.scene||typeof next.dream==='boolean'&&next.dream!==opt.dream){
+        if(opt.dream&&next.dream)release();else sleep()
+      }
+      opt.scene=nextScene;
       if(Number.isFinite(next.amount)) opt.amount=clamp(next.amount,0,100);
       if(['tape','ccd','clean'].includes(next.mode))opt.mode=next.mode;
       for(const k of ['motion','dream'])if(typeof next[k]==='boolean')opt[k]=next[k];
@@ -421,7 +625,7 @@
         return out.canvas
       }catch{return null}finally{empty(copy)}
     },
-    cue,
+    cue,fracture,calm,
     pulse(){
       if(!host||!still||!moving())return;
       clearCue();
