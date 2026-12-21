@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111c24">
+<meta name="description" content="我第一次靠画画挣钱，挣了三十块。人家要我把自己家擦掉。2006 年，深圳湾边的一个暑假。">
+<title>夏天的背面</title>
+<script>window.RELEASE={"img":"webp","audio":"mp3","version":"v051-20288a6836dd10"};</script>
+<link rel="icon" href="data:,">
+<link rel="preload" as="image" href="imagegen/cover.webp" fetchpriority="high">
+<link rel="preload" as="image" href="imagegen/title.webp" fetchpriority="high">
+<style>
+html,body{margin:0;background:#0c161b}#boot{position:fixed;inset:0;z-index:4000;color:#ecf5fb;background:radial-gradient(ellipse at 60% 0,#274352,#13212b 84%);display:grid;place-items:center;text-align:center;font:14px/2 "Microsoft YaHei UI",sans-serif;letter-spacing:.1em;opacity:1;transition:opacity .38s}#boot[hidden]{display:none}#boot .loadbrand{font:normal clamp(20px,2.2vw,38px)/2 "STZhongsong",SimSun,serif;letter-spacing:.3em;padding-left:.3em;color:#ffffed}#boot button{background:#eef8fc;border:1px solid white;border-radius:5px;color:#19435b;padding:6px 18px;margin:10px 0;cursor:pointer}#boot p{color:#d7e4e7;font-size:13px;margin:.4em}#boot progress{display:block;margin:1em auto;width:180px;height:5px;accent-color:#aad5e9}
+</style>
+<script>
+window.startupIssues=[];
+window.addEventListener('error',function(e){
+ if(e.target?.matches?.('script[src],link[rel=stylesheet]'))window.startupIssues.push(e.target);
+},true);
+</script>
+<link rel="stylesheet" href="style.css?v=v051-20288a6836dd10" integrity="sha256-ctNhnt6XdabCIrwG3EzlevsUdeu1q6c9JD7nMUH1uHY=">
+<link rel="stylesheet" href="motion.css?v=v051-20288a6836dd10" integrity="sha256-StSYXuUWugzS35cRs2fwoM0VQHwuhdZa3XwLdkr5zJU=">
+<link rel="stylesheet" href="glass.css?v=v051-20288a6836dd10" integrity="sha256-UPOyW2lamg76hwSjx7xJC/cr6LKXRYgR9AUPAMCE4EE=">
+</head>
+<body>
+<div id="boot" role="status"><div><div class="loadbrand">夏天的背面</div><progress id="progress" value="0" max="3"></progress><p id="reading">正在装入磁带</p><button hidden onclick="location.reload()">重新打开</button><noscript>请用支持 JavaScript 的浏览器打开。</noscript></div></div>
+<main id="game" aria-label="夏天的背面">
+ <div id="lens" aria-hidden="true">
+  <div id="scene"></div>
+  <div id="signal"></div>
+  <div id="props"></div>
+ </div>
+ <div id="stage"></div>
+ <div id="layer"></div>
+ <div id="toast" role="status"></div>
+ <div id="soundHint" hidden></div>
+ <div id="waiting" hidden></div>
+</main>
+<script src="boot.js?v=v051-20288a6836dd10" integrity="sha256-LzlXskUB1ehpaV+FOTZCT/WUjaaBPMLR1NxG0krPgow="></script>
+<script src="story.js?v=v051-20288a6836dd10" integrity="sha256-fI7/ZYt3fOUPq+JfZEVn0wer6vVieZIaKMQ4nXyd9pw="></script>
+<script src="signal.js?v=v051-20288a6836dd10" integrity="sha256-nSt9wRelzfPg4SXzltmc5I721rb6QIvLUUrK+Jo10yI="></script>
+<script src="motion.js?v=v051-20288a6836dd10" integrity="sha256-HX/xbKmbxrERtM6YAfKg34uc4i8aSgKpReZoZnzk+tM="></script>
+<script src="glass.js?v=v051-20288a6836dd10" integrity="sha256-Qv6Mk1UTbqThLsJt/sCV0UsSZowys/Azu67da81hDeI="></script>
+<script src="game.js?v=v051-20288a6836dd10" integrity="sha256-mmfglipGGUTmolnhtDasYWBBI9DbSM/jLiN6ikHV9uQ="></script>
+<script>
+function loadIssue(){
+ const el=document.getElementById('boot');el.hidden=false;el.style.opacity='1';
+ document.getElementById('reading').textContent=RELEASE.version==='local'?'请先解压完整的游戏文件夹，再打开游戏。':'有些文件没有收到，连接恢复后可以重试。';
+ el.querySelector('button').hidden=false;
+}
+if(startupIssues.length||!window.runSummer)loadIssue();
+else window.runSummer().catch(loadIssue);
+</script>
+<script>
+(() => {
+  'use strict';
+  const version="v051-20288a6836dd10",total=95,channel='summer-cache';
+  const dispatch=(name,detail)=>document.dispatchEvent(new CustomEvent(name,{detail}));
+  const progress=(done,failed)=>dispatch('cacheprogress',{done,total,failed});
+  const mode=(state,reason='')=>dispatch('cachemode',{state,version,reason});
+  const net=navigator.connection;
+  const metered=()=>!!(net?.saveData||net?.type==='cellular'||['slow-2g','2g','3g'].includes(net?.effectiveType)||
+    (!['wifi','ethernet'].includes(net?.type)&&(navigator.userAgentData?.mobile||/Android|Mobi|iPhone|iPad/i.test(navigator.userAgent)||matchMedia('(pointer:coarse)').matches)));
+  const sw=navigator.serviceWorker;
+  let reg,busy=false,manual=false,updated=false,switching=false,reported=false,reason='';
+  const send=(op,force=false)=>{
+    const target=reg?.active;
+    if(!target)return;
+    const full=force||!metered();
+    const loaded=!full&&op==='warm'?[...new Set(performance.getEntriesByType('resource').filter(e=>e.name.startsWith(reg.scope)&&e.name.includes('/imagegen/')).map(e=>e.name))]:[];
+    target.postMessage({channel,version,op,manual:force,full,loaded});
+  };
+  // Cache availability and software freshness are independent. A failed network
+  // check must not change an already usable offline edition to "missing files".
+  let checking=null,starting=null,lastCheck=0,readyVersion='',lastStatus;
+  const watches=new WeakSet();
+  function status(state){
+    const info=Object.freeze({state,version,nextVersion:readyVersion});
+    if(lastStatus?.state!==state||lastStatus?.nextVersion!==readyVersion){
+      lastStatus=info;
+      dispatch('summerupdate',info)
+    }
+    return info
+  }
+  function updateFound(candidate=''){
+    if(candidate&&candidate!==version)readyVersion=candidate;
+    updated=true;
+    mode('update',reason);
+    return status('ready')
+  }
+  async function identify(target){
+    if(!target)return;
+    try{
+      const rev=await ask(target,'identity',false,2000);
+      if(rev.version!==version)return updateFound(rev.version)
+    }catch{/* An earlier edition may not expose the identity message. */}
+  }
+  function observe(){
+    const worker=reg?.installing;
+    if(!worker||watches.has(worker))return;
+    watches.add(worker);
+    const upgrading=!!reg.active;
+    if(upgrading&&!updated)status('checking');
+    const changed=()=>{
+      if(!['installed','activating','activated','redundant'].includes(worker.state))return;
+      worker.removeEventListener('statechange',changed);
+      if(!upgrading)return;
+      if(worker.state==='redundant'){
+        if(!updated&&!reg?.installing)status(navigator.onLine?'failed':'offline');
+      }else identify(worker)
+    };
+    worker.addEventListener('statechange',changed);
+    changed()
+  }
+  function settle(worker){
+    return new Promise(resolve=>{
+      const stop=()=>{
+        clearTimeout(timeout);
+        worker.removeEventListener('statechange',changed);
+        resolve(worker.state)
+      };
+      const changed=()=>{if(worker.state!=='installing')stop()};
+      const timeout=setTimeout(stop,60000);
+      worker.addEventListener('statechange',changed);changed()
+    })
+  }
+  async function inspect(){
+    if(!sw||!isSecureContext||!/^https?:$/.test(location.protocol))return status('unsupported');
+    if(updated)return updateFound();
+    if(navigator.onLine===false)return status('offline');
+    status('checking');lastCheck=Date.now();
+    try{
+      if(!reg)await start();
+      if(!reg)throw Error('无法检查');
+      if(!reg.installing&&!reg.waiting)await reg.update();
+      const worker=reg.installing;
+      if(worker){
+        observe();
+        const state=await settle(worker);
+        if(updated)return updateFound();
+        if(state==='installing')return status('checking');
+        if(state==='redundant'&&!reg.waiting)return status(navigator.onLine?'failed':'offline')
+      }
+      if(updated)return updateFound();
+      const target=reg.waiting||reg.active;
+      if(!target)throw Error('版本尚未就绪');
+      const rev=await ask(target,'identity',false,4500);
+      if(rev.version!==version)return updateFound(rev.version);
+      return updated?updateFound():status('current')
+    }catch{
+      return updated?updateFound():status(navigator.onLine?'failed':'offline')
+    }
+  }
+  function check(){
+    if(!checking)checking=Promise.resolve().then(inspect).finally(()=>{checking=null});
+    return checking
+  }
+  window.SummerUpdate=Object.freeze({check,get status(){return lastStatus}});
+  function whenVisible(){
+    if(document.hidden||updated||switching||!navigator.onLine||Date.now()-lastCheck<60000)return;
+    check()
+  }
+  document.addEventListener('visibilitychange',whenVisible);
+  window.addEventListener('focus',whenVisible);
+  window.addEventListener('pageshow',e=>{if(e.persisted)whenVisible()});
+  setInterval(()=>{if(document.querySelector('.mainPlay'))whenVisible()},15*60*1000);
+  // Messages to a waiting worker cannot use the active worker's channel.
+  // Acknowledge preparation first, then wait for this tab's actual controller.
+  function ask(target,op,complete=false,limit=45000){
+    return new Promise((ok,bad)=>{
+      const {port1,port2}=new MessageChannel();
+      const stop=()=>{clearTimeout(timer);port1.close()};
+      const timer=setTimeout(()=>{stop();bad(Error('更新超时'))},limit);
+      port1.onmessage=e=>{
+        stop();
+        if(e.data?.ok)ok(e.data);
+        else bad(Error('更新未准备好'));
+      };
+      try{target.postMessage({channel,version,op,complete,full:!metered()},[port2])}
+      catch(err){stop();bad(err)}
+    });
+  }
+  function controlled(target){
+    return new Promise((ok,bad)=>{
+      function check(){
+        if(sw.controller===target&&target.state==='activated')finish(true);
+        else if(target.state==='redundant')finish(false);
+      }
+      function finish(success){
+        clearTimeout(timer);
+        sw.removeEventListener('controllerchange',check);
+        target.removeEventListener('statechange',check);
+        success?ok():bad(Error('接管失败'));
+      }
+      const timer=setTimeout(()=>finish(false),15000);
+      sw.addEventListener('controllerchange',check);
+      target.addEventListener('statechange',check);
+      check();
+    });
+  }
+  document.addEventListener('cacheupdate',async()=>{
+    if(!sw||switching)return;
+    switching=true;reason='switching';updateFound();
+    try{
+      reg=await sw.getRegistration(location.href);
+      const next=reg?.waiting||reg?.active;
+      if(!next)throw Error('离线服务未就绪');
+      const before=next===reg.waiting&&reg.active?await ask(reg.active,'preserve'):null;
+      const rev=await ask(next,'promote',!!before?.complete);
+      if(rev.version===version)throw Error('当前已是相同版本');
+      await controlled(next);
+      location.reload();
+    }catch{
+      switching=false;reason='retry';updateFound();
+    }
+  });
+  // Another tab may have opted in. Only this tab's own button can reload it.
+  sw?.addEventListener('controllerchange',()=>{
+    if(!switching&&reg&&sw.controller?.scriptURL===new URL('sw.js',location.href).href){send('warm');identify(sw.controller)}
+  });
+  function start(){
+    if(!starting)starting=register().finally(()=>{starting=null});
+    return starting
+  }
+  async function register(){
+    if(!sw||!isSecureContext||!/^https?:$/.test(location.protocol)){mode('unsupported');return}
+    busy=true;
+    try{
+      const scope=new URL('./',location.href).href;
+      reg=await sw.register('sw.js',{scope,updateViaCache:'none'});
+      if(reg.waiting)identify(reg.waiting);
+      observe();reg.addEventListener('updatefound',observe);
+      if(reg.active&&!reg.waiting&&!reg.installing&&!updated)check();
+      if(!reg.active){
+        await new Promise((ok,bad)=>{
+          let interval;
+          const limit=setTimeout(()=>{clearInterval(interval);bad(Error('离线功能初始化超时'))},42000);
+          interval=setInterval(()=>{
+            if(reg.active||!reg.installing){clearInterval(interval);clearTimeout(limit);reg.active?ok():bad(Error('离线安装失败'))}
+          },80);
+        });
+      }
+      send('warm',manual);
+      manual=false;
+    }catch{progress(0,total);mode('error')}
+    finally{busy=false}
+  }
+  sw?.addEventListener('message',event=>{
+    const data=event.data;
+    // 同一域名下的旧版也可能向这个标签页广播；只接收本目录的离线状态。
+    if(data?.channel!==channel||event.source?.scriptURL!==new URL('sw.js',location.href).href)return;
+    if(data.version!==version||data.state==='update'){updateFound(data.version);return}
+    reported=true;
+    progress(data.done,data.failed);
+    mode(updated?'update':data.state,reason);
+  });
+  document.addEventListener('cacheagain',()=>{
+    if(reg?.active&&!busy)send('warm',true);
+    else{manual=true;start()}
+  });
+  window.addEventListener('online',()=>{if(reg?.active)send('warm');else start();check()});
+  net?.addEventListener('change',()=>send(metered()?'pause':'warm'));
+  // A controlling worker can report a completed cache while media are still loading.
+  const init=()=>{
+    if(!reported&&!updated){progress(0,0);if(metered())mode('manual')}
+    start()
+  };
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});
+  else init();
+})();
+
+</script>
+</body>
+</html>

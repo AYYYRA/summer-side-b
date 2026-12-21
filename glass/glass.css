@@ -1,0 +1,348 @@
+/* 海边的窗　／　玻璃层只负责折光，字形、行距和排版沿用原稿。 */
+#game{
+ --sun:255 249 227;--milk:244 249 247;--bay:181 216 228;--wash:221 237 241;
+ --ink:#153549;--dim:#334f65;--tea:#064e79;--line:#3d647e3d;--bright:#d8faff;
+ --lift:cubic-bezier(.17,.78,.27,1);--return:cubic-bezier(.19,1,.32,1);
+ --density:.54;--film:.22;--paper:.60;--verb:.64;--fill:.78;--milk-top:.80;
+ --rim:inset 0 1px 1px #fff9, inset .12cqw 0 .24cqw #ffffff38, inset -.08cqw -.1cqw .28cqw #20496021, inset 0 -.05cqw 0 #e3faffab,0 0 0 1px #142e453c;
+ --under:0 .11cqw .22cqw #0017291c,0 .48cqw 1.5cqw #071e3550;
+ --cast:var(--rim),var(--under);
+ --silver:linear-gradient(#ffffffa8, #f4fbff42 49%, #a0cdda27 54%, #97bfd540 87%,#d4eff55c),rgb(var(--wash)/.53);
+ --hover:linear-gradient(#ffffffe3,#ecfcffb8 42%,#b0e0f691 58%,#b0eafea0 90%,#f1ffffbc),#96cfe19e;
+ --blue:linear-gradient(#f3ffffe3,#ccf3fb 35%,#97d5ef 58%,#86ccec 75%,#c1f6fa);
+ --tint:linear-gradient(166deg,#ffffff47,transparent 42%),linear-gradient(to bottom,rgb(var(--milk)),rgb(var(--bay)));
+ --read:#122e40;--glare:0 .065cqw .04cqw #fff9,0 0 .42cqw #ffffffc9;
+ --soft-light:#cff9ff;--pearl:#fffcf1;--edge-size:1.1cqw
+}
+#game[data-light=honey]{--milk:253 250 237;--bay:182 213 219;--wash:235 242 235;--bright:#dbfcff;--soft-light:#ffefbf;--pearl:#fff6d2}
+#game[data-light=dusk]{--milk:236 243 245;--bay:166 201 220;--wash:211 232 241;--soft-light:#e1ebff;--pearl:#e5f3ff;--sun:220 236 248}
+#game[data-light=dream]{--milk:238 246 245;--bay:195 195 228;--wash:221 224 245;--sun:240 231 254;--soft-light:#e4dcff;--pearl:#fff0f9}
+#game[data-finish=frost]{--density:.34;--film:.26;--paper:.72;--verb:.72;--fill:.82;--milk-top:.87}
+#game[data-finish=solid]{--density:0;--film:0;--paper:1;--verb:1;--fill:1;--milk-top:1}
+:where(.chrome,.deckmini,.baseTools){isolation:isolate}
+.transport,.tools,.choicePanel,.sheet,.baseTools,.deckmini{position:relative}
+#game :is(.chrome,.baseTools,.deckmini,.viewName){backdrop-filter:none;-webkit-backdrop-filter:none}
+#game .chrome{
+ border:1px solid #f8ffffd1;border-color:#fffffff2 #fbffffb5 #c5efffb5 #feffffdc;
+ border-radius:var(--edge-size);background:var(--tint);box-shadow:var(--cast);background-clip:padding-box
+}
+.ice,.ice canvas,.ice:before,.ice:after,.glint{pointer-events:none;position:absolute;inset:0}
+.ice{z-index:-1;overflow:hidden;contain:paint;border-radius:inherit}
+.ice canvas{width:100%;height:100%;opacity:var(--density);transition:opacity .32s}
+.ice:before,.ice:after{display:block;content:"";border-radius:inherit}
+.ice:before{z-index:1;opacity:var(--film);background-image:var(--snow,none)}
+.ice:after{
+ z-index:2;
+ background:radial-gradient(ellipse 65% 88% at 0 0,rgb(var(--sun)/.25),transparent 80%),
+ radial-gradient(ellipse 47% 55% at 92% 109%,#ccfbff4a,transparent 90%),
+ linear-gradient(167deg,#ffffff3d 0%,#ffffff13 21%,#ffffff00 44%),
+ linear-gradient(180deg,#ffffff52,transparent .56cqw,transparent calc(100% - .48cqw),#5271892b calc(100% - .17cqw),#e3ffff82);
+ box-shadow:inset 0 .07cqw .09cqw #fff9, inset .12cqw 0 .2cqw #fff5, inset -.11cqw 0 .23cqw #d5f5ff5e, inset 0 -.06cqw .16cqw #83b1c44a
+}
+.glint{
+ z-index:3;inset:-2px auto -2px 0;opacity:0;height:auto;width:var(--pool,19cqw);
+ margin-left:calc(var(--pool,19cqw) / -2);
+ background:radial-gradient(ellipse 48% 48% at 50% 0,#fffc,transparent 86%),
+ radial-gradient(ellipse 46% 16% at 50% 100%,#dbffffbb,transparent),
+ linear-gradient(111deg,transparent 25%,#fff2 48%,transparent 65%);
+ transition:opacity .44s ease-out,transform .26s var(--return)
+}
+.glint.caught{opacity:.72;transition-duration:.27s,.26s}
+:is(.transport,.tools,.aim,.baseTools,.deckmini) .glint{--pool:10cqw}
+:is(.baseTools,.deckmini,.viewName){--density:.36;--film:.27;background:linear-gradient(#345765,#183749);color:#fffdf8;border-color:#fff9 #d3f5ff80 #abc3ce91;box-shadow:var(--rim),0 .18cqw .68cqw #00183352;text-shadow:0 1px .14cqw #0e2135;border-radius:.88cqw}
+:is(.baseTools,.deckmini) .ice:after{opacity:.38}
+#game[data-finish=solid] :is(.baseTools,.deckmini){--density:0}
+#game .base button:is(:hover,:focus-visible){background:#e7faff20;box-shadow:inset 0 .07cqw #fffb,inset 0 -.14cqw .4cqw #c7efff17;border-radius:.5cqw}
+#game button:focus-visible{outline:.15cqw solid #005078;outline-offset:.12cqw}
+#game :is(.base,.end,.finder) button:focus-visible{outline-color:#fff6cc}
+#game button:is(.option,.flat,.launcher,.keycap,.quick button,.tools button,.readtools button,.album button,.boxes button,.listenKey,.miniPlay){
+ transition-property:box-shadow,background-color,color,border-color,translate,scale,opacity;
+ transition-duration:.24s;transition-timing-function:var(--lift)
+}
+#game button:is(.option,.flat,.launcher,.keycap,.quick button,.tools button,.readtools button,.album button,.boxes button,.listenKey,.miniPlay):active:not(:disabled){
+ scale:.982;translate:0 .095cqw;transition-duration:.07s;filter:none
+}
+#game button:is(.flat,.keycap){
+ background:var(--silver);border-radius:.61cqw;border:1px solid #4365807a;box-shadow:inset 0 1px #fff9,0 .08cqw .15cqw #153b531c,0 .06cqw #ffffff83;
+ color:#183649;text-shadow:0 1px 0 #ffffffc4
+}
+#game button:is(.flat,.keycap):is(:hover,:focus-visible):not(:disabled){background:var(--hover);border-color:#2c86abbe;box-shadow:inset 0 1px #fffc,0 .08cqw .28cqw #0d497132}
+#game :is(button.keycap.selected,button.flat.primary,.m-settings .bar .flat:last-child):not(:disabled){background:var(--blue);color:#0e354f;border-color:#306f91ad;box-shadow:inset 0 0 0 1px #fffc,0 .08cqw .24cqw #05517628}
+#game button:is(.flat.primary,.keycap.selected):active{box-shadow:inset 0 .12cqw .25cqw #11426e5e}
+#game button:disabled{filter:none}
+#game .keycap:disabled,#game .flat.primary:disabled{background:#eef4f8b5;color:#284e62;opacity:.64}
+
+/* 随身听　／　盖板留一条向脸侧弯去的柔光。 */
+#game .intro .player{
+ --edge-size:1.72cqw;--under:0 .16cqw .25cqw #09182736,0 .7cqw 2.2cqw #00172e40;
+ padding:.54cqw;background:linear-gradient(133deg,#fffde9,#e3f0f2 35%,#b0d5e3 66%,#f9edd3);
+ transition:translate .48s var(--return),box-shadow .55s var(--return)
+}
+.player .ice:after{background:radial-gradient(ellipse 79% 105% at 15% -34%,#fffeed9c,transparent 83%),radial-gradient(ellipse 76% 92% at 48% -35%,#ffffff13 97%,#ffffff40 98%,transparent 100%),linear-gradient(175deg,#efffff33 12%,transparent 48%,#c0e7f236 73%,#fff9e839)}
+#game .intro .player:has(.mainPlay:is(:hover,:focus-visible)){translate:0 -.12cqw;box-shadow:var(--rim),0 .55cqw 1.2cqw #00172558,0 0 1.1cqw #fff1bd54}
+#game .machine{border-radius:1.21cqw;border:1px solid #21405152;background:linear-gradient(112deg,rgb(var(--milk)/.41),rgb(var(--wash)/.20) 76%,#c8f0ff55);box-shadow:0 .07cqw 0 #fff9,inset 0 .14cqw .4cqw #45697923}
+#game .mainPlay{background:linear-gradient(178deg,rgb(var(--milk)/.63),rgb(var(--milk)/.1) 69%,#91bfd318);height:7.75cqw;gap:1.16cqw;padding-right:1.54cqw}
+#game .heroWords strong{color:#102f44;text-shadow:var(--glare);font-weight:600}
+#game .heroWords small{color:#203e4d;text-shadow:0 1px .08cqw #fffd}
+#game .heroWords small b{background:#22455bdb;color:#f2fff7;border-radius:.3cqw}
+#game .tapeWell{border-color:#14323d55;border-radius:.82cqw;box-shadow:inset 0 .14cqw .45cqw #26455491,0 .07cqw #fffc}
+#game .tapeWell:after{background:linear-gradient(117deg,transparent 10%,#fff1 29%,#ffffff63 46%,#fff0 52%,#ffffff28 61%,transparent 68%);background-size:100% 100%;transform:translateX(-48%);transition:transform .86s var(--lift)}
+#game .mainPlay:is(:hover,:focus-visible) .tapeWell:after{transform:translateX(41%)}
+#game .mainPlay:hover .ico{transform:translateY(-50%) scale(1.024)}
+#game .keygroup{background:linear-gradient(rgb(var(--milk)/.2),rgb(var(--wash)/.32));border-top-color:#29445d4a;box-shadow:inset 0 .08cqw #fff9}
+#game .keygroup .launcher{height:3.74cqw;font-size:1.15cqw;text-shadow:var(--glare);color:#153449}
+#game .keygroup .launcher+.launcher{border-color:#15334b35;box-shadow:inset .07cqw 0 #ffffff8c}
+#game .keygroup .launcher:is(:hover,:focus-visible){background:linear-gradient(#fffc,#dcffff4f 70%,#d4f9ff8c)}
+#game :is(.playOrb,.advance){
+ border:1px solid #194967c9;
+ background:radial-gradient(ellipse 82% 48% at 52% 102%,#e4ffff 2%,#70f3fa 29%,#27b4db00 86%),
+ radial-gradient(ellipse 108% 88% at 64% 3%,#77bace,#2b90bf 43%,#0564a8 72%,#118bd2);
+ box-shadow:inset 0 .04cqw .24cqw #043d6cbb, inset .08cqw .1cqw .06cqw #b1ffffb8,
+ 0 0 0 .09cqw #fff,0 0 0 .19cqw #587179a3,0 .13cqw 0 .22cqw #ffffffb5,0 .31cqw .46cqw #1737436b;
+ text-shadow:0 .1cqw .14cqw #05497a;transition:scale .29s var(--return),box-shadow .3s var(--lift),filter .24s
+}
+#game .playOrb{width:4.1cqw;font-size:1.75cqw}
+#game .playOrb:before,#game .advance:before{inset:4% 9% 45%;border-radius:65% 65% 62% 71% / 94% 91% 28% 44%;background:linear-gradient(173deg,#fffef6 0%,#fff9e3a3 22%,#c1ecff45 74%,#edffff19 96%);transition:scale .3s,translate .4s}
+#game .mainPlay:is(:hover,:focus-visible) .playOrb:before,#game .advance:hover:before{scale:.91;translate:0 -.08cqw}
+#game .mainPlay:is(:hover,:focus-visible) .playOrb,#game .advance:hover{filter:saturate(1.18) brightness(1.12);box-shadow:inset 0 .18cqw .28cqw #04458970,0 0 0 .11cqw #fff,0 0 0 .23cqw #1959747a,0 .16cqw .83cqw #4ee5f5a6}
+#game .advance:hover{scale:1.07}
+#game .mainPlay:active .playOrb,#game .advance:active{scale:.93;transition-duration:.09s}
+#game .intro .player{animation:unpack .86s .14s var(--lift) both}
+@keyframes unpack{
+ from{opacity:0;transform:translateY(1.37cqw) scale(.969)}
+ 61%{opacity:1;transform:translateY(-.08cqw) scale(1.002)}
+ to{opacity:1;transform:none}
+}
+/* 磁带标签和右上功能键 */
+#game :is(.tools,.transport,.aim){--edge-size:.93cqw;--under:0 .19cqw .62cqw #0115253b;--pool:12cqw}
+#game .transport{padding:.32cqw .35cqw .32cqw .62cqw;gap:.6cqw}
+#game .lcdStrip{background:linear-gradient(#c8e1d987,#eefff885 46%,#bed5cd70);border-radius:.55cqw;border:1px solid #294e574d;box-shadow:inset 0 .09cqw .14cqw #1d495932,0 1px #ffffff9e;color:#173339;text-shadow:0 1px .06cqw #f2fff4d9}
+#game .lcdStrip .side{border-radius:.3cqw;color:#efffef;text-shadow:none;background:#2b4951}
+#game .tools{padding:.23cqw .25cqw;gap:0}
+#game .tools button,#game .readtools button{position:relative;border:0;box-shadow:none;background:transparent;color:#103147;text-shadow:var(--glare);border-radius:.6cqw}
+#game .tools button{min-height:2.56cqw;gap:.42cqw;padding:0 .91cqw;background:rgba(251,254,252,.12)}
+#game :is(.tools,.readtools) button+button:before{content:"";height:51%;position:absolute;left:0;top:25%;width:1px;background:#28445947;box-shadow:1px 0 #fff8}
+#game :is(.tools,.readtools) button:is(:hover,:focus-visible),#game .aim button:is(:hover,:focus-visible){box-shadow:inset 0 0 0 1px #fff9,0 .05cqw .17cqw #103d501f;background:linear-gradient(#fdfefaaf,#d2f7ffa8);color:#044665}
+#game :is(.tools,.readtools) button.active{background:var(--blue);color:#142f4f;box-shadow:inset 0 .12cqw .23cqw #22405f40}
+#game :is(.tools,.readtools) button.attn{background:linear-gradient(#fffec8,#ffe396 70%,#ffedba);color:#713500}
+#game .aim{border-radius:.8cqw;gap:1.33cqw;color:#143347;text-shadow:var(--glare);background:linear-gradient(164deg,#fdfcf0,#e2f4f7);padding:.36cqw .52cqw .36cqw 1cqw}
+#game .aim .ice canvas{opacity:calc(var(--density) * .67)}
+#game .aim button{border-radius:.44cqw;background:#e9f9fc64;padding:.24cqw .44cqw;box-shadow:0 0 0 1px #2c62742c;color:#124f72}
+
+/* 读区。把更厚的磨砂留在字的背后，右端让海和光透一些。 */
+#game .dialogue{background:linear-gradient(transparent 58%,#09243810 76%,#0b283632)}
+#game .textbox{
+ --edge-size:1.42cqw;--under:0 .16cqw .21cqw #071b2b1c,0 .58cqw 2.2cqw #0c192f47;
+ background:linear-gradient(122deg,rgb(var(--milk)),rgb(var(--wash)) 48%,rgb(var(--bay)));
+ padding:0 .49cqw .5cqw
+}
+#game .textbox .caption{padding:0 .57cqw 0 .55cqw;gap:1.28cqw}
+#game .caption strong{color:#123143;letter-spacing:.095em;padding:0 1.18cqw;position:relative;text-shadow:0 .06cqw .12cqw #fff,0 0 .48cqw #fff,0 0 .65cqw #ffffffe3}
+#game .caption strong:after{content:"";position:absolute;left:.27cqw;top:7%;height:86%;width:.25cqw;border-radius:.32cqw;background:linear-gradient(#edffff 0%,#68acc7 37%,#287398 66%,#6eb8cf);box-shadow:0 0 0 1px #1a4a6129,0 .06cqw .15cqw #fff}
+#game .textbox.sms .caption strong:after{background:linear-gradient(#edffec,#369763 63%,#6db494)}
+#game .textbox.air .caption strong:after{background:linear-gradient(#feffe3,#c98536 63%,#f3c66a)}
+#game .readtools{border-radius:.6cqw;border:1px solid #30536947;box-shadow:0 1px #fff8,inset 0 .08cqw 0 #ffffff73;background:rgb(var(--milk)/.36)}
+#game .readtools button{min-width:4.5cqw;margin:0}
+#game .paper{position:relative;isolation:isolate;border-radius:.98cqw;border:1px solid #ffffff97;
+ color:var(--read);box-shadow:0 -.056cqw .09cqw #183d5626,inset 0 .06cqw .12cqw #fff6,0 .05cqw .12cqw #37546238;
+ background:linear-gradient(109deg,rgb(var(--milk)/var(--milk-top)) -14%,rgb(var(--milk)/var(--paper)) 43%,rgb(var(--wash)/calc(var(--paper) - .14)) 89%,rgb(var(--milk)/calc(var(--paper) - .28)))}
+#game .paper:before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;background:linear-gradient(167deg,#fff8 1%,#f9faf71f 43%,transparent 64%),radial-gradient(ellipse 22% 82% at 95% 128%,#daf5ff78,transparent)}
+#game .textbox.sms .paper{--milk:238 251 230;--wash:216 243 226}
+#game .textbox.air .paper{--milk:255 250 228;--wash:247 243 219}
+#game .textbox .prose{color:var(--read);text-shadow:0 1px 0 #fff7}
+#game .textbox:not(.ready) .advance{filter:saturate(.49);opacity:.76}
+#game .textbox.ready:not(.listening) .advance{animation:dropCue .54s var(--return)}
+@keyframes dropCue{0%{scale:.935;opacity:.76}60%{scale:1.037;opacity:1}to{scale:1}}
+#game .textbox.arrive{animation-name:glassRise;animation-duration:.5s;animation-timing-function:var(--return)}
+#game .choicePanel{--edge-size:1.37cqw;padding:.62cqw;animation:glassRise .49s var(--lift) both}
+#game .choicePanel h2,.sendHead{color:#123047;margin:.35cqw .8cqw .85cqw;text-shadow:var(--glare),0 0 .58cqw #fffffff7;line-height:1.36}
+#game .choicePanel h2 i{width:2.02cqw}
+#game .ask{background:linear-gradient(transparent 29%,#0a223412 51%,#0c213361 100%)}
+#game .choicePanel .option,#game .sendBox .smsRow{
+ border-radius:.84cqw;isolation:isolate;position:relative;
+ border:1px solid #fff9;
+ background:linear-gradient(145deg,#fffffc49,transparent 75%),rgb(var(--milk)/var(--verb));
+ box-shadow:0 .06cqw .1cqw #0a2b4147,inset 0 .06cqw .21cqw #ffffff80;
+ color:var(--read);text-shadow:0 .056cqw .08cqw #ffffffa6;
+ animation:stir .37s calc(.055s * var(--i,0)) var(--return) both;
+ transition:color .2s,box-shadow .26s,background-color .26s,scale .3s var(--return),translate .3s var(--return)
+}
+#game .choicePanel .option+.option,#game .sendBox .smsRow+.smsRow{margin-top:.39cqw}
+#game .choicePanel .option:before{color:#32708e;font-weight:normal;font-size:2.04cqw}
+#game .choicePanel .option:is(:hover,:focus-visible),#game .sendBox .smsRow:is(:hover,:focus-visible){
+ color:#082c4a;background-color:#e0faffdf;box-shadow:inset 0 .05cqw .1cqw #fff,0 0 0 1px #367ca879,0 .19cqw .61cqw #0b365b26;
+ translate:0 -.07cqw
+}
+#game .choicePanel .option:is(:hover,:focus-visible):before{transform:translateX(.24cqw);color:#0078a6}
+#game .choicePanel .option:active,#game .sendBox .smsRow:active{scale:.988;translate:0 .06cqw;transition-duration:.1s}
+#game .deciding :is(.option,.smsRow):not(.decided){color:#405d6e;opacity:.74}
+#game :is(.choicePanel,.sendBox) .decided{animation:dropChoice .36s var(--lift) both;box-shadow:0 0 .46cqw var(--soft-light),inset 0 .12cqw .26cqw #22608157}
+@keyframes glassRise{from{opacity:0;translate:0 .93cqw;scale:.993}69%{opacity:1}to{opacity:1;translate:none;scale:1}}
+@keyframes stir{from{opacity:0;transform:translateY(.45cqw)}to{opacity:1;transform:none}}
+@keyframes dropChoice{0%{transform:scale(.991)}50%{transform:scale(1.007)}to{transform:scale(1)}}
+#game .sendBox{--edge-size:1.36cqw}
+#game .sendBox .smsRow{--milk:241 249 234}
+#game .sendBox .smsRow span{color:#28494f}
+/* 设置、回看、拾物共用一块雾面内板。边框的色温保留。 */
+#game .sheet{--edge-size:1.37cqw;--under:0 .12cqw .38cqw #041c3238,0 .91cqw 3cqw #01132752;padding:.59cqw;animation-duration:.37s}
+#game .sheet h1{margin:.22cqw .78cqw .68cqw .64cqw;color:#112e40;text-shadow:var(--glare)}
+#game .sheet.steady{animation:none}
+#game .modal:not(.m-settings){background:linear-gradient(#0e253837,#0315285a)}
+#game .m-settings{background:linear-gradient(90deg,#0f223324,transparent 67%)}
+#game .sheet .scroll{
+ border:1px solid #ffffff9c;
+ background:linear-gradient(150deg,rgb(var(--milk)/.31),rgb(var(--wash)/.14) 69%),rgb(var(--milk)/var(--fill));
+ box-shadow:inset 0 .07cqw .15cqw #fff7,0 .06cqw .11cqw #1b47634f;
+ scrollbar-color:#7b9bad6e transparent;border-radius:.93cqw
+}
+#game .sheet .closeX{
+ border-radius:.5cqw .5cqw .71cqw .71cqw;border:1px solid #7c351d66;
+ top:-.09cqw;right:-.15cqw;height:1.95cqw;width:3.05cqw;
+ background:linear-gradient(#fff1d9ae,#fbceae78 35%,#e2785b45 54%,#993b172c),linear-gradient(#d98470,#c9523e 72%,#fb9e64);
+ color:white;box-shadow:inset 0 .06cqw .13cqw #ffeacda8,0 .1cqw .18cqw #66311d3b;text-shadow:0 1px .13cqw #814428;
+ transition:filter .2s,box-shadow .22s,scale .22s var(--lift)
+}
+#game .sheet .closeX:is(:hover,:focus-visible){filter:saturate(1.3) brightness(1.05);box-shadow:0 0 .52cqw #e0593e70}
+#game .sheet .closeX:active{scale:.94}
+#game .tabs{gap:.29cqw;width:max-content;max-width:100%;margin-inline:auto;padding:.23cqw;border:1px solid #2c53663b;border-radius:.89cqw;box-shadow:inset 0 .12cqw .19cqw #1a41531a,0 1px #fffe;background:#8aa5b330}
+#game .tabs .keycap{border-color:transparent;background:transparent;border-radius:.62cqw;height:2.42cqw;box-shadow:none;line-height:1.4}
+#game .tabs .keycap.selected{border-color:#7393a280;background:linear-gradient(#fffdfaeb,#e7f7f6e6 75%,#d2ebf2);box-shadow:0 .09cqw .21cqw #1f4a6247,inset 0 1px #fff;color:#124765}
+#game .tabs .keycap:not(.selected):is(:hover,:focus-visible){background:#ffffff6e;box-shadow:none}
+#game .m-settings .profiles{margin:.75cqw 0 .95cqw;gap:.56cqw}
+#game .m-settings .profiles .keycap{padding-inline:1.15cqw}
+#game .materialRow .finishes{display:flex;gap:.44cqw;margin-left:auto}
+#game .materialRow .keycap{min-width:4.61cqw;padding-inline:.75cqw}
+#game .m-settings .set:first-of-type{padding-block:.68cqw}
+#game .m-settings .scroll p{font-size:1.11cqw;color:#345266;min-height:2.3cqw}
+#game .set input[type=range]{appearance:none;height:1.68cqw;color:inherit;background:transparent;cursor:pointer;border-radius:.42cqw}
+#game .set input[type=range]::-webkit-slider-runnable-track{height:.48cqw;border-radius:.5cqw;background:linear-gradient(to right,#4095b8,#6ebbbc var(--filled),#9eafb635 var(--filled));box-shadow:inset 0 1px 2px #20445d61,0 1px 0 #fffb}
+#game .set input[type=range]::-moz-range-track{height:.48cqw;border-radius:.5cqw;background:linear-gradient(to right,#4095b8,#6ebbbc var(--filled),#9eafb635 var(--filled));box-shadow:inset 0 1px 2px #20445d61,0 1px 0 #fffb}
+#game .set input[type=range]::-webkit-slider-thumb{appearance:none;width:1.38cqw;height:1.38cqw;margin-top:-.45cqw;border-radius:50%;background:radial-gradient(circle at 50% 18%,#fff 2%,#effafa 47%,#aed3dd 80%,#76a9ba);border:1px solid #40677d91;box-shadow:0 .08cqw .21cqw #1543574f,inset 0 .1cqw .1cqw white;transition:scale .22s}
+#game .set input[type=range]::-moz-range-thumb{width:1.38cqw;height:1.38cqw;border-radius:50%;background:radial-gradient(circle at 50% 18%,#fff,#d6ebf0 63%,#76a9ba);border:1px solid #40677d91}
+#game .set input[type=range]:is(:hover,:active)::-webkit-slider-thumb{scale:1.14}
+#game .set input[type=range]:focus-visible{outline:.12cqw solid #0f5e83;outline-offset:.16cqw}
+
+/* 母带、胶片、纸张保留各自的质地。 */
+#game :is(.winterDevice,.radio,.recorder,.choicePanel,.sheet,.player,.lab,.route,.sendBox){--edge-size:1.32cqw}
+#game .intro .player{--edge-size:1.72cqw}
+#game .route{--edge-size:.86cqw}
+#game .lab{--edge-size:.97cqw}
+#game :is(.radioHead,.deviceTitle,.deviceHint){color:#142f41;text-shadow:var(--glare),0 0 .6cqw #fff}
+#game .radio .radioHead{font-weight:500;padding:.11cqw .52cqw .49cqw}
+#game :is(.radioScale,.tapeWindow,.routeList){border-radius:.76cqw;background:radial-gradient(ellipse at 35% 0,#245057,#12323e 70%,#0a2530);box-shadow:inset 0 .1cqw .32cqw #06151e9e,0 1px 1px #fff8}
+#game .radio .presets{gap:.37cqw;margin:.58cqw .02cqw 0}
+#game .presets button{background:linear-gradient(rgb(var(--milk)/.81),rgb(var(--wash)/.57));border:1px solid #ecffffa8;border-radius:.5cqw;box-shadow:0 .07cqw .17cqw #112e4540;position:relative;
+ color:#102d46;text-shadow:0 1px #fff9;transition:scale .24s var(--lift),box-shadow .21s}
+#game .presets i{color:#144c63}
+#game .presets button:is(:hover,:focus-visible){background:var(--hover)}
+#game .presets button:active{scale:.97}
+#game .presets [aria-pressed=true]{background:var(--blue);border-color:#2f7b96;box-shadow:inset 0 .1cqw .22cqw #1f566f42,0 1px #fff8}
+#game .radioKeys{padding-top:.75cqw}
+#game .radio .flat:not(.primary),#game :is(.recorder,.lab,.fieldTape,.folio,.recordLeaf) .flat:not(.primary){border-color:#26475a61;background:linear-gradient(rgb(var(--milk)/.86),rgb(var(--wash)/.61) 60%,#bbdeeaac);box-shadow:inset 0 .09cqw .12cqw #fff9,0 .1cqw .26cqw #10253524}
+#game :is(.radio,.recorder,.lab,.fieldTape,.folio,.recordLeaf) .flat:not(.primary):is(:hover,:focus-visible){background:var(--hover)}
+#game .tapeRow{background:linear-gradient(117deg,rgb(var(--milk)/.84),rgb(var(--wash)/.68));border:1px solid #eefaffb5;border-radius:.77cqw;box-shadow:0 .11cqw .2cqw #20313f38}
+#game .tapeParts button[aria-pressed=true]{background:var(--blue);box-shadow:inset 0 .13cqw .19cqw #1649624a,0 1px #fffc}
+#game .entryLine:not(.inked) strong{text-decoration:underline dashed #42708e88 .08cqw;text-underline-offset:.43cqw}
+#game .entryLine:not(.inked):is(:focus-visible,:hover) strong{text-decoration-color:#336584}
+#game .entryLine:not(.inked):is(:focus-visible,:hover){background:linear-gradient(90deg,#badfed75,#d2f0fa30);box-shadow:inset .18cqw 0 #5e8ea8}
+#game .deskActions .sheetOrder{margin-right:auto;font:var(--control)/1.6 var(--sans);padding:.22cqw .58cqw;color:#122f44;
+ border-radius:.52cqw;background:rgb(var(--milk)/.53);text-shadow:0 1px .08cqw #fffc;letter-spacing:.04em}
+#game .desktopTitle{color:#142e3d}
+#game .recordPaper{border-radius:.33cqw}
+#game .folio{top:55.6%}
+#game .folioRow{background:linear-gradient(122deg,#304c5b8a,#48667699);border-radius:.78cqw;box-shadow:inset 0 .12cqw .3cqw #17263852,0 1px #fff8}
+#game .folioPrint{transition:transform .32s var(--return),box-shadow .22s,background-color .22s}
+#game .folioPrint[aria-pressed=true]{background:#e4f9ff;box-shadow:0 0 0 .13cqw #9bf0ff,0 .25cqw .52cqw #09293759}
+#game .folioPrint[aria-pressed=true] i{border-radius:.42cqw;background:linear-gradient(#327298,#174365);animation:floatLabel .24s var(--lift) both}
+@keyframes floatLabel{from{opacity:.4;translate:0 -.22cqw;scale:.96}to{opacity:1;translate:none;scale:1}}
+#game .bookCaption{background:rgb(var(--milk)/.84);border:1px solid #ffffffad;border-radius:.65cqw;box-shadow:0 .08cqw .17cqw #23374e43}
+#game .deskActions .flat.primary:disabled{opacity:.82;background:#deedf6ba;color:#3b5260}
+#game .m-slots .slot{border-radius:.38cqw;transition:background-color .25s}
+#game .m-slots .slot:hover:not(.justSaved),#game .logs .pathEntry:hover{background-color:#ecffff66}
+#game :is(.slot img,.emptySlot,.album img,.locked,.nowplaying img){border-radius:.55cqw;border-color:#26425738;box-shadow:0 1px #fff8}
+#game .emptySlot,#game .locked{background:linear-gradient(135deg,#64889d2e,#a0adae19);box-shadow:inset 0 .12cqw .25cqw #25486624,0 1px #fff8}
+#game .album>div{color:#496372}
+#game .quick button,#game .album button,#game .album>div,#game .pathEntry{border-radius:.63cqw}
+#game :is(.quick,.album) button:is(:hover,:focus-visible),#game .audioitem:is(:hover,:focus-visible,.active){background:linear-gradient(#ffffff9f,#cdf0f866);box-shadow:0 0 0 1px #48768c47}
+#game .record.logHead{background:#7fa6c72e;color:#214460;border-radius:.53cqw}
+#game .boxes{border:1px solid #304c6030;border-radius:1.03cqw;gap:.58cqw;box-shadow:inset 0 .12cqw .29cqw #17364c2d,0 1px #fff9;background:linear-gradient(129deg,#7794ab42,#92beb61a)}
+#game .boxes button,#game .boxes .emptyCell{border:1px solid #22426633;border-radius:.68cqw}
+#game .boxes .emptyCell{background:linear-gradient(#6b8a9b12,#6483970a);box-shadow:inset 0 .14cqw .26cqw #16304015,0 1px #fff6}
+#game .boxes button{box-shadow:0 .07cqw .2cqw #132c4033,inset 0 .08cqw #fff6;background:linear-gradient(140deg,#ffffffbe,rgb(var(--wash)/.65));transition:background .26s,box-shadow .23s,scale .32s var(--lift)}
+#game .boxes button:is(:hover,:focus-visible){background:var(--hover)}
+#game .boxes button.picked{background:linear-gradient(155deg,#fcffffcd,#bbecfe9e),#84c8dcaa;border-color:#39899fc9;box-shadow:inset 0 0 0 1px #f6ffffd6,0 .18cqw .42cqw #17334f2e}
+#game .boxes .memento{transition:transform .34s var(--return),filter .23s}
+#game .boxes button.picked .memento{transform:translateY(-.13cqw) scale(1.04)}
+#game .itemNote strong{color:#18405b}
+#game .itemNote small{color:#30516b}
+#game .sheet .storage,#game .sheet .slotNo,#game .sheet .pathEntry small,#game .sheet .pathEntry i{color:#32536b}
+#game :is(.end,.finder,.phoneNote,.base) .flat{background:linear-gradient(#fffef7f3,#dbebedec 85%,#cde4ebde);box-shadow:0 .1cqw .4cqw #10243043,inset 0 1px #fffe;border-color:#e1f7ffca}
+#game .end .flat:first-child{background:var(--blue);color:#0d3955}
+#game #toast,#game .spot em{color:#1b3341;background:linear-gradient(rgb(var(--milk)/.98),rgb(var(--wash)/.93));border:1px solid #ffffffb8;box-shadow:0 0 0 1px #14365356,0 .21cqw .54cqw #07223745;border-radius:.55cqw}
+#game .spot em{padding:.41cqw .78cqw}
+#game .spot b{animation:none;opacity:.86;outline:1px solid #112c42b5;box-shadow:0 0 .42cqw #07162340,inset 0 .08cqw .16cqw #fff6;border:1px solid #fffffff1}
+#game .spot:not(.done) b{background:radial-gradient(ellipse at 47% 15%,#9bdae9 0%,#347398 45%,#1f5270 100%)}
+#game .spot:not(.done) b:after{inset:-40%;opacity:0;box-shadow:0 0 .33cqw #fff5b0b0;border:1px solid #fffbcaa6;animation:drops 3.7s calc(var(--i,0)*-.42s) ease-out infinite}
+#game .spot.done b{opacity:.64;outline-color:#17304180}
+#game .spot:is(:hover,:focus-visible) b,#game .hints .spot b{opacity:1}
+#game .spot:is(:hover,:focus-visible) b:after,#game .hints .spot b:after{animation:none;opacity:.94;scale:1}
+#game .noMarks:not(.hints) .spot:not(:hover,:focus-visible) b{opacity:0;visibility:hidden}
+#game .noMarks:not(.hints) .spot:not(:hover,:focus-visible) b:after{animation:none}
+@keyframes drops{0%,35%{opacity:0;scale:.65}45%{opacity:.79;scale:.88}83%,100%{opacity:0;scale:1.46}}
+#game .textbox .ice:after{background:radial-gradient(ellipse 80% 78% at 0 0,rgb(var(--sun)/.22),transparent),linear-gradient(180deg,#ffffff9c 0%,transparent .47cqw,transparent 94%,#e0faff57)}
+#game .ice .glint{will-change:auto}
+#game:not(.refracting) .glint{display:none}
+@media(prefers-reduced-transparency:reduce){
+ #game[data-finish=tide]{--paper:.65;--fill:.81;--verb:.68}
+}
+@media(prefers-reduced-motion:reduce){
+ #game *,#game *:before,#game *:after{animation:none!important;transition:none!important}
+ #game :is(.mainPlay,.option,.advance,.player,.flat,.folioPrint,.boxes button,.launcher,.spot,.keycap):is(:hover,:active,:focus-visible){scale:1;translate:none}
+}
+:root.still #game *:before,:root.still #game *:after{animation:none!important;transition:none!important}
+:root.still #game :is(.mainPlay,.option,.advance,.player,.flat,.folioPrint,.boxes button,.launcher,.spot,.keycap):is(:hover,:active,:focus-visible){scale:1;translate:none}
+@media(max-width:1150px){
+ #game .caption{height:3.25cqw}
+ #game .transport .lcdStrip{font-size:1.14cqw}
+ #game .keygroup .launcher{font-size:1.27cqw}
+ #game .m-settings .scroll p{font-size:1.21cqw}
+}
+@media (forced-colors:active){
+ #game button{border:1px solid ButtonText!important}
+ #game .keycap[aria-pressed=true]{outline:2px solid Highlight}
+ #game .spot b{background:Highlight;border-color:ButtonText}
+ #game .spot:focus-visible b{outline:2px solid Highlight}
+}
+
+/* 返回标题和窗口内换页不重新播放开场。 */
+#game .intro.returning{animation:glassReturn .28s var(--lift) both}
+#game .intro.returning :is(.brand,.player,.base){animation:none}
+#game .modal:has(.sheet.steady){animation:none}
+#game .sheet.switched .scroll>:not(.tabs,.bar,.logtabs){animation:glassReturn .24s var(--lift)}
+#game .sheet.switched .logs{animation:glassReturn .26s var(--lift)}
+@keyframes glassReturn{from{opacity:.31}to{opacity:1}}
+#game .sheet .closeX:focus-visible{outline-offset:.13cqw}
+#game .textbox .paper{transition:background-color .5s}
+#game .textbox:not(.ready) .advance{transition:filter .24s,opacity .24s}
+#game .textbox .readtools button{font-weight:400}
+#game[data-finish="tide"] .sheet .ice:before{opacity:.29}
+#game[data-finish="tide"] :is(.choicePanel,.aim,.tools,.transport) .ice:after{box-shadow:inset 0 .084cqw .11cqw #fff9,inset .14cqw 0 .28cqw #fff6,inset -.11cqw 0 .3cqw #dcf4ff80,inset 0 -.1cqw .14cqw #60869e4d}
+#game .chrome .glint.caught{transition:opacity .24s,transform .25s var(--return)}
+#game .chrome:has(button:active) .glint.caught{opacity:.97;transition:opacity .08s,transform .21s var(--return)}
+#game .chrome:has(button:active) .glint.caught:after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 41% 79% at 50% 88%,#ddf9ffb5,transparent);animation:foam .42s var(--return)}
+@keyframes foam{from{opacity:0;scale:.52}to{opacity:1;scale:1}}
+#game .spot:not(.done) b{outline-color:#1f36429c}
+#game .m-gallery .pager{gap:.68cqw}
+#game .drawer .itemPage{animation-duration:.36s}
+#game .winterDevice .deviceTitle{font-size:1.16cqw}
+@media(max-width:1150px){#game .folio{top:55.9%}}
+
+
+/* 给白猫和许遥空出贴脸的位置。 */
+#game[data-story="cat"] .ask{align-items:flex-end;padding-right:4.7cqw;padding-bottom:2.8cqw}
+#game[data-story="cat"] .choicePanel{width:39.4cqw}
+#game .textbox .prose .phrase{white-space:nowrap}
+#game .textbox .prose.balance{text-wrap:balance}
+#game .radio:not(.tuned) .stationName{color:#b0c8bc}
+#game .radioKeys .flat:last-child{min-width:9.1cqw;font-variant-numeric:tabular-nums}
+#game #stage .choicePanel .option{line-break:strict;text-wrap:pretty}
