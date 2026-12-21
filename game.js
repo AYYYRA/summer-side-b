@@ -23,7 +23,7 @@ for(const [k,v] of Object.entries(pref)){
 }
 const known=(keys,dict)=>Array.isArray(keys)?[...new Set(keys.filter(k=>typeof k==='string'&&Object.hasOwn(dict,k)))]:[];
 const collection={art:['cover',...known(rawGallery.art,artList).filter(k=>k!=='cover')],end:known(rawGallery.end,endings)};
-const blank=(lap=1,carry=false)=>({v:3,id:'start',i:0,lap,carry,f:carry?{plane:true}:{},history:[],time:Date.now()});
+const blank=(lap=1,carry=false)=>({v:3,revision:4,id:'start',i:0,lap,carry,f:carry?{plane:true}:{},history:[],time:Date.now()});
 let s=blank(), page='home', tip=false, auto=false, mute=!!pref.mute, popup=null, modal='', hidden=false;
 let advanceTimer, typer, complete, splashTimer, toastTimer, preview=null, soundReady=false;
 const now=()=>story(s)[s.id];
@@ -33,34 +33,147 @@ let playing='',fadeId,previousPreview=false,mixStamp='',musicScene='',tuning=nul
 const beds={summer:['cicadas',.235],school:['schoolyard',.23],winter:['air',.17],dream:['air',.118],airplay:['air',.138],after:['jetty',.10]};
 const bedIds=['cicadas','schoolyard','air','jetty','static','inband'];
 const retryCount=new Map();
-function aud(name){
+let audioGoals={},mixVersion=0;
+const wanted=a=>a.isClip?EchoDeck.current===a.song:a.loop&&audioGoals[a.song]>0;
+const audible=a=>!!a&&!a.paused&&a.readyState>=2&&a.started;
+function audioSource(name){
+ return name==='_start'?openingAudio:soundSrc(name)
+}
+function beginLoad(a){
+ clearTimeout(a.retry);a.retry=0;a.started=false;
+ a.src=audioSource(a.song);
+}
+function manualRetry(a){
+ if(document.hidden||!wanted(a))return;
+ retryCount.delete(a.song);a.blocked=false;
+ if(a.error||(!a.paused&&a.readyState<2))beginLoad(a);
+ if(a.loop)music(playing,true);else playAudio(a)
+}
+function requestAudio(a){
+ if(!wanted(a)||document.hidden||a.song==='_start'||a.blocked)return;
+ a.blocked=true;Bank.audioAlert(a.song,()=>manualRetry(a));setMini()
+}
+function broken(a){
+ const k=a.song;
+ if(a.retry||!wanted(a)||document.hidden)return;
+ const count=retryCount.get(k)||0;
+ if(count>=2)return requestAudio(a);
+ retryCount.set(k,count+1);
+ a.retry=setTimeout(()=>{
+  a.retry=0;if(!wanted(a)||document.hidden)return;
+  beginLoad(a);playAudio(a)
+ },400+count*920)
+}
+function aud(name,warm=false){
  if(!sound[name]){
   const a=new Audio();
-  if(!Bank.local)a.crossOrigin='anonymous';
-  a.loop=Object.hasOwn(tracks,name)||bedIds.includes(name);a.isBed=bedIds.includes(name);a.preload='none';
-  a.addEventListener('canplay',()=>retryCount.delete(name));
-  a.onerror=()=>{
-   const count=retryCount.get(name)||0;
-   const retry=()=>{
-    a.src=soundSrc(name)+(Bank.local?'':'?retry='+(count+1));
-    if(!document.hidden&&((a.loop&&audioGoals[name]>0)||(a.isClip?name===EchoDeck.current:!a.loop&&!mute)))playAudio(a)
-   };
-   retryCount.set(name,count+1);
-   if(count<2)setTimeout(retry,400+900*count);
-   else Bank.audioAlert(name,()=>{retryCount.delete(name);retry()})
-  };
-  a.src=soundSrc(name);
-  sound[name]=a
+  a.song=name;a.started=false;a.isBed=bedIds.includes(name);
+  if(!Bank.local&&name!=='_start')a.crossOrigin='anonymous';
+  a.loop=Object.hasOwn(tracks,name)||a.isBed||name==='_start';
+  a.preload=warm?'auto':'none';a.volume=0;
+  a.addEventListener('playing',()=>{
+   a.started=true;a.lastTick=performance.now();a.lastTime=a.currentTime;
+   a.blocked=false;retryCount.delete(name);Bank.clearAudio(name);if(name===playing)setMini();
+   if(document.hidden||a.loop&&!wanted(a)&&!a.volume)a.pause()
+  });
+  a.addEventListener('pause',()=>{if(a.paused)a.started=false});
+  a.addEventListener('waiting',()=>{a.started=false});
+  a.addEventListener('error',()=>broken(a));
+  sound[name]=a;beginLoad(a)
  }
- return sound[name]
+ const a=sound[name];
+ if(warm&&a.preload!=='auto')a.preload='auto';
+ return a
 }
-function playAudio(a){if(!document.hidden)a.play().catch(()=>{})}
+function playAudio(a){
+ if(document.hidden)return;
+ if(a.error)return broken(a);
+ if(a.paused){a.started=false;a.lastTick=performance.now();a.lastTime=a.currentTime}
+ const token=a.tries=(a.tries||0)+1;
+ const failed=e=>{
+  if(a.tries!==token||document.hidden||!wanted(a))return;
+  if(e.name==='NotAllowedError')requestAudio(a);
+  else if(e.name!=='AbortError'||a.paused)broken(a)
+ };
+ try{a.play()?.catch(failed)}catch(e){failed(e)}
+}
+function primeSong(name){
+ if(!name||mute||!pref.bg||document.hidden||!Object.hasOwn(tracks,name))return;
+ if(name==='summer'&&openingAudio)aud('_start',true);
+ aud(name,true)
+}
+function primeHome(){
+ if(Bank.small()&&openingAudio){if(!mute&&pref.bg)aud('_start',true);return}
+ primeSong('summer');
+ const resume=autoSlot();
+ if(resume&&!Bank.small())primeSong(story(resume)[resume.id]?.music)
+}
+
 function fx(name='click',rate=1,level=1){
  if(mute||!soundReady||!pref.fx||!soundPaths.includes(name)||document.hidden)return;
  const a=aud(name);a.volume=Math.min(1,(pref.fx/52)*timbre[name]*level);
  a.playbackRate=rate;a.preservesPitch=false;a.currentTime=0;playAudio(a)
 }
-let audioGoals={};
+function handover(target,key,duration){
+ const serial=++mixVersion;
+ cancelAnimationFrame(fadeId);
+ const next=sound[key],intro=openingAudio&&target[key]?aud('_start',true):sound._start;
+ const old=Object.entries(sound).filter(([k,a])=>a.loop&&!a.isBed&&k!==key&&audible(a)&&a.volume>.002).map(([,a])=>a);
+ const hold=old.length&&!!target[key];
+ // If the large file has not arrived, play the opening bars directly from the page.
+ const early=!!(target[key]&&intro&&!intro.error&&!audible(next)&&
+  ((next.readyState<3&&!hold)||(!intro.paused&&!old.some(a=>a!==intro))));
+ if(early){
+  if(intro.paused){intro.currentTime=0;intro.volume=0}
+  target._start=target[key]
+ }
+ audioGoals=target;
+ for(const [k,a] of Object.entries(sound)){
+  if(!wanted(a)){
+   if(a.blocked){Bank.clearAudio(k);a.blocked=false}
+   continue
+  }
+  if(a.loop&&(a.paused||a.error)){
+   if(a.paused)a.volume=0;
+   playAudio(a)
+  }
+ }
+ if(!target[key]){duration=Math.min(110,duration)}
+ const layers=Object.values(sound).filter(a=>a.loop&&(!a.paused||wanted(a)));
+ let began=0,matched=false,levels=null;
+ const incoming=!!target[key]&&(hold||early);
+ const apply=(a,v)=>{a.volume=Math.min(1,Math.max(0,v))};
+ function tick(t){
+  if(mixVersion!==serial||document.hidden)return;
+  if(!began){
+   if(incoming&&early&&key==='summer'&&next.readyState>=1&&audible(intro)&&!matched){
+    matched=true;
+    try{if(Math.abs(next.currentTime-intro.currentTime)>.055)next.currentTime=intro.currentTime}catch{}
+   }
+   if(incoming&&(!audible(next)||next.seeking||!next.currentTime)){
+    // The outgoing theme stays audible while the next file is buffering.
+    if(early&&audible(intro))apply(intro,target[key]);
+    for(const a of layers){
+     if(a===next||a===intro&&early||old.includes(a))continue;
+     if(a.isBed&&wanted(a))apply(a,audioGoals[a.song]);
+     else if(!wanted(a)){apply(a,0);a.pause()}
+    }
+    fadeId=requestAnimationFrame(tick);return
+   }
+   if(early){delete audioGoals._start;duration=key==='summer'?155:550}
+   if(!hold&&!early)duration=Math.min(duration,180);
+   began=t;levels=layers.map(a=>a.volume)
+  }
+  const w=Math.max(0,Math.min(1,(t-began)/duration)),fade=w*w*(3-2*w);
+  layers.forEach((a,i)=>{
+   const end=target[a.song]||0;
+   apply(a,levels[i]+(end-levels[i])*fade);
+   if(w>=1&&!end&&!a.paused)a.pause()
+  });
+  if(w<1)fadeId=requestAnimationFrame(tick)
+ }
+ fadeId=requestAnimationFrame(tick)
+}
 function music(name,force=false){
  if(!soundReady||!name)return;
  const inGame=page==='play'&&!preview,loc=inGame?s.id:'',n=inGame?now():null;
@@ -79,26 +192,29 @@ function music(name,force=false){
  if(dial&&playing!=='airplay'){aud('airplay').preload='auto';aud('inband').currentTime=0}
  const same=playing===name,ident=JSON.stringify(target);
  if(!force&&same&&ident===mixStamp)return;
- mixStamp=ident;previousPreview=!!preview;musicScene=loc;playing=name;audioGoals=target;
- for(const [k,v] of Object.entries(target)){
-  if(v<=0)continue;const a=aud(k);
-  if(a.paused){a.volume=0;playAudio(a)}
- }
- const sources=Object.entries(sound).filter(([k,o])=>o.loop&&(!o.paused||target[k]>0)).map(([k,o])=>[o,o.volume,target[k]||0]);
- const time=performance.now(),duration=force||dial?85:sync?670:hushed?570:1150;
- cancelAnimationFrame(fadeId);
- function tick(t){
-  const w=Math.max(0,Math.min(1,(t-time)/duration)),fade=w*w*(3-2*w);
-  for(const [o,v,end] of sources){
-   o.volume=Math.min(1,Math.max(0,v+(end-v)*fade));
-   if(w>=1&&end===0)o.pause()
-  }
-  if(w<1)fadeId=requestAnimationFrame(tick)
- }
- fadeId=requestAnimationFrame(tick)
+ mixStamp=ident;previousPreview=!!preview;musicScene=loc;playing=name;
+ for(const [k,v] of Object.entries(target))if(v>0)aud(k,true);
+ handover(target,dial?'inband':name,force||dial?115:sync?670:hushed?570:1150)
 }
 function theme(){music(preview||(page==='home'?Object.keys(tracks)[trackID]:tuning!==null?'airplay':now().music))}
-function enableSound(){if(!soundReady){soundReady=true;theme();setMini()}else if(!mute&&sound[playing]?.paused&&audioGoals[playing]>0)music(playing,true)}
+function enableSound(){
+ if(!soundReady){soundReady=true;theme();setMini();return}
+ if(mute||document.hidden)return;
+ for(const a of Object.values(sound)){
+  if(wanted(a)&&a.paused&&!a.error&&!a.retry){playAudio(a)}
+ }
+}
+setInterval(()=>{
+ if(!soundReady||document.hidden||mute)return;
+ const stamp=performance.now();
+ for(const a of Object.values(sound)){
+  if(!wanted(a)||a.blocked||a.retry)continue;
+  if(a.error){broken(a);continue}
+  if(a.paused){playAudio(a);continue}
+  if(a.currentTime!==a.lastTime){a.lastTime=a.currentTime;a.lastTick=stamp}
+  else if(stamp-a.lastTick>8500){a.lastTick=stamp;requestAudio(a)}
+ }
+},1300);
 function allMute(){mute=!mute;pref.mute=mute;write('settings',pref);if(mute)for(const o of Object.values(sound))if(!o.loop&&!o.isClip)o.pause();EchoDeck.volume();music(playing,true)}
 
 function notify(t){
@@ -122,13 +238,13 @@ function backdrop(name,why=''){
 }
 const btn=(label,doIt,css='',extra='')=>'<button class="'+css+'" data-do="'+doIt+'" '+extra+'>'+label+'</button>';
 const flat=(label,action)=>btn(label,action,'flat');
-function log(who,text){s.history.push([who,text]);if(s.history.length>560){s.history.shift();s.paths=s.paths?.filter(p=>--p.index>=0)||[]}}
+function log(who,text){s.history.push([who,text]);if(s.history.length>1500){s.history.shift();s.paths=s.paths?.filter(p=>--p.index>=0)||[]}}
 function save(slot='auto'){
  s.time=Date.now();write(slot,s);
 }
 function stopType(){
  stopWinding();Motion.pause();
- clearTimeout(typer);clearTimeout(advanceTimer);clearTimeout(splashTimer);complete=null
+ clearTimeout(typer);clearTimeout(advanceTimer);clearTimeout(splashTimer);currentCut?.cancel();currentCut=null;complete=null
 }
 const ic=i=>'<i aria-hidden="true" class="ico i'+i+'"></i>';
 
@@ -158,7 +274,7 @@ function home(){
  stopType();hidePanel(false);page='home';tip=auto=hidden=false;popup=null;
  tuning=null;currentShot='';currentLine='';lastUI='';Motion.clear();backdrop('cover');theme();effect();Motion.reveal('cover',true);
  const old=autoSlot(), action=old?'continue':'new', playLabel=old?'继续游戏':'新的夏天';
- let record='2006.08.16　南油',side='A';
+ let record='2006 年夏天　南油',side='A';
  if(old){try{const n=story(old)[old.id];record=chapters[n.ch].split('　')[1]+' · '+n.place;side=old.lap>1?'B':'A'}catch{}}
  const sub=(i,t,id)=>btn(ic(i)+t,id,'launcher');
  const lower=(old?sub(0,'新游戏','new'):'')+sub(2,'读档','slots')+sub(3,'相册','gallery')+sub(4,'设置','settings');
@@ -167,7 +283,7 @@ function home(){
  '<div class="keygroup">'+lower+'</div></div></div>';
  
  const musicDesk='<div class="deckmini">'+btn(ic(7),'playHome','listenKey','aria-label="播放或暂停音乐"')+
- '<span class="trackTitle">'+tracks[playing||'summer']+'</span>'+btn('◀◀','prevTrack','','title="上一首" aria-label="上一首"')+btn(!soundReady||mute||homePause?'▶':'Ⅱ','playHome','miniPlay','aria-label="播放或静音"')+btn('▶▶','nextTrack','','aria-label="下一首" title="下一首"')+'</div>';
+ '<span class="trackTitle">'+miniTitle()+'</span>'+btn('◀◀','prevTrack','','title="上一首" aria-label="上一首"')+btn(!soundReady||mute||homePause||sound[playing]?.blocked?'▶':'Ⅱ','playHome','miniPlay','aria-label="播放或静音"')+btn('▶▶','nextTrack','','aria-label="下一首" title="下一首"')+'</div>';
  stage.innerHTML='<div class="intro">'+hero+player+
  '<div class="base">'+musicDesk+(Bank.local?'':btn(Bank.diskLabel(),'disk','disk','data-cache'))+'<div class="baseTools">'+btn('游玩说明','help')+btn('制作信息','credits')+btn(document.fullscreenElement?'退出全屏':'全屏','full')+'</div></div></div>';
 }
@@ -177,9 +293,13 @@ function changeTrack(offset){
  mute=homePause=false;pref.mute=false;write('settings',pref);
  music(seq[trackID],true);setMini()
 }
+function miniTitle(){
+ const loading=soundReady&&!mute&&!homePause&&pref.bg>0&&playing&&!sound[playing]?.blocked&&!sound[playing]?.started;
+ return (loading?'正在载入 · ':'')+tracks[playing||'summer']
+}
 function setMini(){
  if(!$('.miniPlay'))return;
- $('.miniPlay').textContent=mute||homePause||!soundReady?'▶':'Ⅱ';$('.trackTitle').textContent=tracks[playing||'summer']
+ $('.miniPlay').textContent=mute||homePause||!soundReady||sound[playing]?.blocked?'▶':'Ⅱ';$('.trackTitle').textContent=miniTitle()
 }
 function hud(n){
  
@@ -191,7 +311,7 @@ function dialogUI(n,who){
  
  return '<div class="dialogue" data-do="next"><section class="textbox chrome">'+
  '<div class="caption"><strong>'+esc(who)+'</strong><div class="readtools">'+
- btn(auto?'Ⅱ　暂停':'▷　自动','auto',auto?'active':'')+btn('隐藏','hide')+'</div></div><div class="paper"><div class="duration"><div class="sample" aria-hidden="true"></div><div class="prose" aria-live="polite"></div></div>'+
+ (popup?btn(popup.more?.length?'继续看':popup.to?'继续':'返回场景','next'):btn(auto?'Ⅱ　暂停':'▷　自动','auto',auto?'active':''))+btn('隐藏','hide')+'</div></div><div class="paper"><div class="duration"><div class="sample" aria-live="polite" aria-atomic="true"></div><div class="prose" aria-hidden="true"></div></div>'+
  '<button class="advance" data-do="next" aria-label="下一句"><span class="next">▶</span></button></div></section></div>'
 }
 function tabs(group,labels,cur){
@@ -231,7 +351,7 @@ function settings(){
  const screen='<div class="profiles">'+Object.entries({clean:'原画',ccd:'数码相机',tape:'录像带'}).map(([k,t])=>aqua(t,'profile:'+k,pref.mode===k)).join('')+'</div>'+
  slider('滤镜强度','amount',100)+'<div class="set">动态画面与转场'+aqua(pref.motion?'已开启':'已关闭','motion',pref.motion)+'</div><p>'+({tape:'高光泛白，焦点漂移。梦境里的信号会更弱。',ccd:'偏暖的数码过曝，浅色散与颗粒。',clean:'保留原始画面，关闭所有后期效果。'})[pref.mode]+'</p>';
  const audio=slider('音乐','bg',100)+slider('音效','fx',100)+slider('环境','air',100)+'<div class="set">全部声音'+aqua(mute?'已静音':'已开启','mute',!mute)+'</div>';
- const reading=slider('文字间隔','speed',80)+slider('自动翻页速度','pace',100)+'<div class="set">章节过场'+aqua(pref.cinema?'显示':'跳过','cinema',pref.cinema)+'</div>'+'<div class="set">场景光点'+aqua(pref.marks?'显示':'隐藏','marks',pref.marks)+'</div><p>文字间隔调至 0 即整句显示。按 H 可临时查看物件。长按 Ctrl 跳过读过的对白。</p>';
+ const reading=slider('文字间隔','speed',80)+slider('自动翻页速度','pace',100)+'<div class="set">时间与章节过场'+aqua(pref.cinema?'显示':'跳过','cinema',pref.cinema)+'</div>'+'<div class="set">场景光点'+aqua(pref.marks?'显示':'隐藏','marks',pref.marks)+'</div><p>文字间隔调至 0 即整句显示。按 H 可临时查看物件。长按 Ctrl 跳过读过的对白。</p>';
  panel('游戏设置',head+(settingsTab==='display'?screen:settingsTab==='sound'?audio:reading)+'<div class="bar">'+flat(document.fullscreenElement?'退出全屏':'全屏','full')+flat('完成','close')+'</div>',true,'settings',4)
 }
 function slotRows(){
@@ -245,10 +365,10 @@ function slotRows(){
 }
 function listen(k,el){
  if(preview===k&&!albumMuted){albumMuted=true;music(k,true);el.classList.remove('active');return}
- mute=albumMuted=homePause=false;preview=k;music(k,true);
+ mute=albumMuted=homePause=pref.mute=false;write('settings',pref);preview=k;music(k,true);
  for(let b of document.querySelectorAll('[data-do^="listen:"]'))b.classList.toggle('active',b===el)
 }
-function homeSound(){if(mute){mute=homePause=false;pref.mute=false;write('settings',pref)}else homePause=!homePause;music(playing,true);setMini()}
+function homeSound(){if(sound[playing]?.blocked&&!mute){manualRetry(sound[playing]);return}if(mute){mute=homePause=false;pref.mute=false;write('settings',pref)}else homePause=!homePause;music(playing,true);setMini()}
 function updateMode(v){
  pref.mode=v;
  if(v!=='clean'&&!pref.amount)pref.amount=78;
@@ -291,7 +411,7 @@ function choosePath(j){
  const a=now().action;if(s.i<now().lines.length||a.kind!=='choice'||!a.rows[j]||choiceTimer)return;
  const [label,flag,to]=a.rows[j];
  s.paths??=[];s.paths.push({id:s.id,f:{...s.f},i:s.i,index:s.history.length});if(s.paths.length>24)s.paths.shift();
- updateFlags([flag]);log('留下',label);fx('paper');
+ updateFlags([flag]);log(label.startsWith('“')?'许遥':'选择',label);fx('paper');
  const el=document.querySelector('[data-do="pick:'+j+'"]');
  if(Motion.still()||!el)return go(to);
  el.classList.add('decided');el.closest('.choicePanel,.sendBox,.recorder')?.classList.add('deciding');
@@ -308,8 +428,11 @@ function handleSpot(j){
  paint()
 }
 function finishSpot(){
- const r=popup;popup=null;
- log(r.who,r.text);const fresh=r.flags.find(k=>keeps[k]&&!s.f[k]);updateFlags(r.flags);
+ const r=popup;
+ log(r.who,r.text);
+ if(r.more?.length){r.text=r.more.shift();paint(true);return}
+ popup=null;
+ const fresh=r.flags.find(k=>keeps[k]&&!s.f[k]);updateFlags(r.flags);
  if(r.to){if(fresh)Motion.take(fresh,r);return go(r.to)}
  save();paint(true);
  if(r.short)Motion.reply(r);
@@ -333,19 +456,66 @@ function readLine(who,text,immediate,lead=0){
   if(auto&&!modal&&!popup&&!hidden)advanceTimer=setTimeout(forward,(1020+text.length*70)*(1.6-pref.pace*.012));
  };
  let j=0;
- complete=()=>{clearTimeout(typer);el.textContent=text;complete=null;done()};
- if(immediate||pref.speed===0)return complete();
- const chars=Array.from(text);let str='';
+ complete=()=>{clearTimeout(typer);complete=null;done()};
+ if(immediate||pref.speed===0||!text){el.textContent=text;return complete()}
+ // The full line stays in the same inline formatting context throughout the reveal.
+ const chars=Array.from(text),runs=chars.map(c=>{
+  const part=document.createElement('span');part.textContent=c;return part
+ });
+ el.replaceChildren(...runs);
  const next=()=>{
   if(!el.isConnected)return;
-  str+=chars[j++];el.textContent=str;
+  runs[j++].className='lit';
   if(j>=chars.length)return complete();
   const c=chars[j-1],w='。？！'.includes(c)?5:'……'.includes(c)?4.5:'，、：'.includes(c)?2.6:' ”’.'.includes(c)?.55:1;
   typer=setTimeout(next,pref.speed*w)
  };
  if(lead&&!Motion.still())typer=setTimeout(next,lead);else next()
 }
-const chapterStarts={start:1,sep:2,press:3,lake:4,bus:4,above:4,lowtide:4};
+const chapterStarts={start:1,sep:2,press:3,lake:4,bus:4,above:4,lowtide:4,wake:5};
+const cuts={
+ shop:['第二天午后','东滨路口'],qq:['当天夜里','回到南油'],days:['又过了几天','暑假快结束了'],
+ home:['周末傍晚','去姥姥家吃饭'],print:['吃过晚饭','陪妈妈上夜班'],sat:['开学前的周末','南油'],
+ studio:['周五放学后','西楼的旧琴房'],poster:['周一午休','美术室'],read:['几天后','女生宿舍'],dorm:['下个星期','熄灯以后'],
+ weekend:['周末回家','南油'],park:['周日傍晚','返校的路上'],sketch:['返校后的那一周','旧琴房'],october:['十月假期','南油图文店'],
+ shoes:['十二月初','约好听试音的那天'],outside:['第二天清早','女生宿舍'],dec:['期末前','早读之前'],paper:['课间铃响过','教室'],office:['那天下午','年级办公室'],
+ water:['第二天晚上','家里'],letters:['第二天晚上','家里'],visit:['十二月底','门诊走廊'],
+ return:['元旦过后','回学校取书'],jan:['几天后','姥姥家'],printagain:['夜班','南油图文店'],fall:['期末考试那天','清晨']
+};
+function intertitle(n,art,isNew,immediate,was){
+ if(immediate||popup||!pref.cinema||!n.lines.length||was==='pause'||was==='title')return false;
+ const jump=n.id==='morning'&&s.i===faceAt[n.action.to]&&!isNew&&['art','together','exam'].includes(n.action.to)&&was==='line';
+ if(!jump&&(!isNew||s.i!==0))return false;
+ const chapter=!jump&&chapterStarts[n.id],dream=n.ch===4;
+ const small=jump?[n.date.replace(/　/g,' '),n.place]:cuts[n.id];
+ const silent=!chapter&&!small&&['red','move','spill'].includes(n.id);
+ if(!chapter&&!small&&!silent)return false;
+ const artEl=scene.lastElementChild;
+ const still=Motion.still();
+ if(still&&silent)return false;
+ const duration=still?(chapter?1500:900):chapter?(dream?2150:2540):small?1480:(n.id==='red'?1120:n.id==='spill'?880:610);
+ let inside='',mode=silent?'quiet':chapter?(dream?'section sleep':'section'):'passage';
+ if(chapter){
+  const [number,name]=chapters[n.ch].split('　');
+  const label=dream?n.date.split('　')[0]:number;
+  const place=dream?n.place:name;
+  const when=dream?name+'　·　'+(n.date.split('　')[1]||'梦里'):n.id==='start'?'二〇〇六年夏　·　深圳湾':n.id==='sep'?'九月　·　开学':n.id==='press'?'十一月　·　期中考后':'一月　·　住院部';
+  inside='<p>'+esc(label)+'</p><h1>'+esc(place)+'</h1><span class="fine">'+esc(when)+'</span>'
+ }else if(small){
+  inside='<p>'+esc(small[0])+'</p><h1>'+esc(small[1])+'</h1>'
+ }
+ stage.innerHTML='<div class="splash '+mode+'" style="--pass:'+duration+'ms" data-do="skip-title" role="button" aria-label="跳过转场">'+inside+'</div>';
+ lastUI=silent?'pause':'title';
+ if(!silent&&!still&&artEl?.animate){
+  const focus=chapter?(dream?'blur(.73cqw) brightness(1.55)':'blur(.56cqw) brightness(.62)'):'blur(.3cqw) brightness(1.23)';
+  const move=artEl.animate([{filter:focus,transform:'scale(1.028)'},{filter:'blur(0) brightness(1)',transform:'none'}],{duration:duration*.91,easing:'cubic-bezier(.33,0,.28,1)'});
+  currentCut=move
+ }
+ const card=$('.splash');
+ splashTimer=setTimeout(()=>{if(!modal&&page==='play'&&card.isConnected&&s.id===n.id)paint()},duration);
+ return true
+}
+let currentCut=null;
 const faceAt={meta:Infinity,together:7,art:6,rest:5,exam:5};
 function artFor(n,i=s.i){
  if(n.id==='reel')return 'fixed';
@@ -365,7 +535,12 @@ function preload(n,a){
  if(document.hidden)return;
  const one=typeof a==='string'?a:a.to;
  const book=story(s);
- const ids=[one,...(a.rows||[]).map(r=>r[2])].filter(k=>book[k]).map(id=>book[id].art);
+ const future=[one,...(a.rows||[]).map(r=>r[2])].filter(k=>book[k]);
+ const ids=future.map(id=>book[id].art);
+ if(!Bank.small()&&n.music===playing){
+  const change=future.find(id=>book[id].music!==n.music);
+  if(change)primeSong(book[change].music)
+ }
  if(a.kind==='scan'){
   for(const p of a.list){const r=p.fn();if(r.code)ids.push('phone');if(book[r.to])ids.push(book[r.to].art)}
  }
@@ -378,7 +553,7 @@ function compose(n,a,atAction,art,immediate){
  const isNew=n.id!==currentShot,newImage=backdrop(art);
  const lineID=[s.lap,n.id,s.i,popup?.text||''].join('-'),newLine=currentLine!==lineID;
  const ui=hidden?'hidden':popup?'observe':atAction?a.kind:'line',was=lastUI;
- const first=n.lines.length&&s.i===0&&!popup&&!immediate&&chapterStarts[n.id]&&pref.cinema;
+ const first=!!chapterStarts[n.id]&&s.i===0&&pref.cinema;
  EchoDeck.match(n,ui);tuning=ui==='dial'?Motion.clarity():null;
  theme();effect();
  remember('art',art);if(n.id==='reel')remember('art','tape');
@@ -388,15 +563,7 @@ function compose(n,a,atAction,art,immediate){
  if(isNew&&coming===n.id){Motion.enter(n);coming=''}
  currentShot=n.id;lastUI=ui;
  if(hidden){stage.innerHTML='';return}
- if(s.i===0&&!immediate&&!popup&&pref.cinema&&['red','shoes','move','poster','spill','wake'].includes(n.id)&&!Motion.still()){
-  stage.innerHTML='<div class="splash quiet" data-do="skip-title"></div>';
-  lastUI='pause';splashTimer=setTimeout(()=>{paint(true)},n.id==='red'?1180:n.id==='spill'?950:740);return
- }
- if(first){
-  const dream=n.ch===4,tag=dream?n.date.split('　')[0]:chapters[n.ch].split('　')[0],head=dream?n.place:chapters[n.ch].split('　')[1];
-  stage.innerHTML='<div class="splash" data-do="skip-title"><p>'+tag+'</p><h1>'+head+'</h1><span class="fine">'+(dream?'背面的水　·　'+n.date.split('　')[1]:n.date)+'</span></div>';
-  splashTimer=setTimeout(()=>paint(true),Motion.still()?850:1880);return
- }
+ if(intertitle(n,art,isNew,immediate,was))return;
  currentLine=lineID;
  if(ui==='line'||ui==='observe'){
   const [who,text]=popup?[popup.who,popup.text]:split(n.lines[s.i]);
@@ -420,7 +587,7 @@ function compose(n,a,atAction,art,immediate){
   stage.innerHTML=hud(n)+'<div class="scan '+(tip?'hints':pref.marks?'':'noMarks')+'"><div class="aim chrome"><span>'+(tip?a.hint:a.task)+'</span>'+btn(ic(8)+(tip?'收起':'提示'),'hint','','aria-keyshortcuts="H"')+'</div>'+
    a.list.map(({label,x,y,w,h},j)=>{
     const off=y<20?' style="bottom:auto;top:calc(50% + 1.5cqw)"':x>87?' style="right:12%"':x<12?' style="left:12%"':'';
-    const acquired={start:['wind','pencil',null,'filename','cup'],shop:[null,null,null,'rain'],home:['quiet',null,'melon','fare'],lake:[null,'d2','d1'],sep:['notice'],bus:['busTicket'],dorm:[null,'receipt','listen','lamp'],above:[null,'neighbour','onDuty'],backs:['bun','type','ruler','roll',null,'shelf'],tide:['wing'],paper:[null,'sun','band'],lowtide:[null,'egret','heel']};
+    const acquired={start:['wind',null,null,'filename','cup','pencil'],shop:[null,null,null,'rain'],home:['quiet',null,'melon','fare'],lake:[null,'d2','d1'],sep:['notice'],bus:['busTicket'],dorm:[null,'receipt','listen','lamp','guard'],above:[null,'neighbour','onDuty'],backs:['bun','type','ruler','roll',null,'shelf'],tide:['wing'],paper:[null,'sun','band'],lowtide:[null,'egret','heel']};
     const done=!!s.f[acquired[n.id]?.[j]];
     return btn('<b></b><em'+off+'>'+label+'</em>','spot:'+j,'spot'+(done?' done':''),'aria-label="'+label+'" style="--i:'+j+';left:'+x+'%;top:'+y+'%;width:'+w+'%;height:'+h+'%"')
    }).join('')+Motion.scanExtra(n)+'</div>';if(n.id==='backs')Motion.loupe();return
@@ -449,8 +616,8 @@ function history(focus=''){
  const avail=mayReply(),paths=s.paths||[];
  if(focus)logTab=focus;
  if(!paths.length)logTab='lines';
- const blank=avail?'<button class="record missing" data-do="reply"><b>01.16　06:52</b><span>'+(tapReply?'笃。　……':'　　＿＿＿＿＿＿＿＿＿＿＿＿　　')+'</span><i>'+(tapReply?'再敲一下':'敲一敲')+'</i></button>':'';
- const rows=s.history.map(([w,t])=>'<div class="record'+(w==='•'?' logHead':w==='留下'?' logPick':'')+'"><b>'+esc(w)+'</b><span>'+esc(t)+'</span></div>').join('');
+ const blank=avail?'<button class="record missing" data-do="reply"><b>一月的清晨</b><span>'+(tapReply?'笃。　……':'　　＿＿＿＿＿＿＿＿＿＿＿＿　　')+'</span><i>'+(tapReply?'再敲一下':'敲一敲')+'</i></button>':'';
+ const rows=s.history.map(([w,t])=>'<div class="record'+(w==='•'?' logHead':['留下','选择'].includes(w)?' logPick':'')+'"><b>'+esc(w)+'</b><span>'+esc(t)+'</span></div>').join('');
  const branches=paths.map((m,j)=>{
   const n=story({...s,id:m.id,f:m.f})[m.id];
   return '<button class="pathEntry" data-do="jump:'+j+'"><img alt="" src="'+img(n.art)+'"><span><small>'+n.date+'　·　'+n.place+'</small><strong>'+n.action.prompt+'</strong><em>'+esc(s.history[m.index]?.[1]||'')+'</em></span><i>回到此处　›</i></button>'
@@ -472,28 +639,28 @@ function reply(){
  if(!tapReply){tapReply=1;history('lines');$('.missing')?.focus({preventScroll:true});return}
  tapReply=0;s.f.reply=true;
  const d=new Date();s.echo=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
- log('01.16','笃。笃。她把耳朵也贴上来了。');
- log('许遥','你那边 '+s.echo+'？我们这儿才六点五十二。');
+ log('一月的清晨','笃。笃。她把耳朵也贴上来了。');
+ log('许遥','你那边 '+s.echo+'？我这边天刚亮。');
  save();window.Signal?.cue('tune');
- panel('一月十六日　·　06:52','<div class="anachronism"><div>'+s.echo+'</div><p>玻璃里浮出一行小字。她读的时候，把冒号也念出来了。</p><p>“你那边是这个点啊。我们这儿才六点五十二。”</p><p>“你往左边坐坐。对，我这只耳朵一直不好使。”</p></div><div class="bar">'+flat('把耳机戴好','close')+'</div>',true)
+ panel('一月的清晨　·　左声道','<div class="anachronism"><div>'+s.echo+'</div><p>玻璃里浮出一行小字。她读的时候，把冒号也念出来了。</p><p>“你那边是这个点啊。我这边天刚亮。”</p><p>“你往左边坐坐。对，我这只耳朵一直不好使。”</p></div><div class="bar">'+flat('把耳机戴好','close')+'</div>',true)
 }
 function disk(){
  const c=Bank.cache,ready=c.state==='ready',unavailable=c.state==='unsupported',update=c.state==='update';
  panel('离线保存','<p class="cacheReport" role="status"></p><p>'+(ready?'图像和录音已保存在本机。下次用这个浏览器打开同一网址即可。':unavailable?'当前浏览器仅支持在线游玩。':update?'新版将重新打开这个页面。其他游戏页可以继续游玩。':'首次游玩会按场景读取素材。也可以把全部图像和录音保存在此浏览器中。')+'</p><div class="bar">'+(unavailable||ready||c.state==='working'?'':flat(update?'重新打开':'补全离线资源','redownload'))+flat(c.state==='working'?'后台继续':'返回','close')+'</div>',true,'disk',2);Bank.showDisk()
 }
 const mementos={
- pencil:['八月十六日　·　蓝漆','齿孔把笔尾的漆啃秃了。我借邱圆的指甲油补过一次。指甲油里有亮片。'],
- tape:['八月十六日　·　A 面','第七题。我妈骑车从左边经过。她骑得快，骑到右边的时候，已经换成了一个讲英语的男人。'],
+ pencil:['暑假　·　蓝漆','齿孔把笔尾的漆啃秃了。我借邱圆的指甲油补过一次。指甲油里有亮片。'],
+ tape:['暑假　·　A 面','第七题。我妈骑车从左边经过。她骑得快，骑到右边的时候，已经换成了一个讲英语的男人。'],
  date:['八月十七日　·　东滨路口','08 / 17。老板娘在背面盖了个小小的“赠”。那天多洗了第四张。'],
- slip:['八月二十七日　·　散光','“周六，试听，免费。”验光师在一旁签字。原来姥爷的眼睛一点儿也没坏。'],
+ slip:['八月底　·　手写的地址','“周六，素描，免费试听。”前面一行小字，姥爷的新眼镜，镜框照旧，镜片照旧。'],
  key:['放学以后','美术室。钥匙上沾着一粒没化掉的蓝色粉笔灰。'],
- leaf:['九月八日　·　旧琴房','本周速写，画家里一个最忙的人。我妈倒是好画，只要画好后脑勺。'],
+ leaf:['开学那周　·　旧琴房','本周速写，画家里一个最忙的人。我妈倒是好画，只要画好后脑勺。'],
  busTicket:['有去有回','校门 → 南油大道 → 眼镜店 → 画室 → 海上世界。照镜退两站，拉环进一站，提前一站按铃。'],
- proof:['九月二十一日　·　转发','圆圆的手机只能存五十条。四十六个地址，两条旧消息。许遥要存三条。'],
- reply:['一月十六日　·　左声道','敲两下。我还听得见。'],
- report:['十二月二十八日　·　预约','病历夹里有一张换班条。签名的地方，妈习惯性地写了我的名字。'],
- plane:['从一月飞回来的纸','折痕里有一条空着的记录。到“回看”里，敲一敲一月十六日。'],
- band:['十二月二十六日　·　406','唐梨挑的蓝，邱圆缝的数字。四写得太像九，我们短暂住过一天九〇六。']
+ proof:['九月下旬　·　转发','赵航说要堵我的那条短信，圆圆手机里也留了一份。'],
+ reply:['一月的清晨　·　左声道','敲两下。我还听得见。'],
+ report:['十二月底　·　预约','病历夹里有一张换班条。签名的地方，妈习惯性地写了我的名字。'],
+ plane:['从一月飞回来的纸','折痕里有一条空着的记录。到“回看”里，敲一敲那条空白。'],
+ band:['期末前　·　406','唐梨挑的蓝，邱圆缝的数字。四写得太像九，我们短暂住过一天九〇六。']
 };
 const spriteAt=[[2.03,2.76],[33.15,2.14],[66.62,2.35],[98.43,2.21],[1.29,48.83],[33.06,48.34],[66.85,48.9],[99.13,49.1],[1.24,95.72],[32.87,94.06],[65.88,96.34],[99.22,95.99]];
 function charm(k){const [x,y]=spriteAt[Object.keys(keeps).indexOf(k)];return '<span class="memento" style="--x:'+x+'%;--y:'+y+'%"></span>'}
@@ -507,7 +674,8 @@ function items(selected=''){
   const icon=charm(k);
   return s.f[k]?btn(icon,'remember:'+k,k===item?'picked':'','aria-label="'+keeps[k]+'" title="'+keeps[k]+'"'):'<span class="emptyCell"></span>'
  }).join('');
- const back=item==='proof'&&s.f.carbon?'六栋三〇二。空桶放在门口。爸爸打错的字、许遥发来的话都在。':item==='proof'?(s.f.keptDad?'九月二日，爸爸。\u201c秋园我是爸爸\u201d':(s.f.friend?'八月十七日，许遥。\u201c叫唐梨把我胳膊修细点再往班上放。\u201d':'八月十七日，许遥。\u201c叫唐梨先把你那只手修掉再放。\u201d')):mementos[item]?.[1];
+ const back=item==='proof'&&s.f.carbon?'六栋三〇二。空桶放在门口。爸爸打错的字、许遥发来的话都在。':item==='proof'?(s.f.keptDad?'爸爸的第一条短信。“秋园我是爸爸”':'八月十七日，许遥。“'+photoConsent(s.f)+'”'):
+mementos[item]?.[1];
  const note=item?'<strong>'+keeps[item]+'</strong><small>'+mementos[item][0]+'</small><p>'+back+'</p>':'<strong>空抽屉</strong><p>有一小层晒热的铅笔屑。</p>';
  panel('拾物　·　第 '+s.lap+' 次夏天','<div class="drawer"><div class="boxes">'+list+'</div><div class="itemNote">'+note+'</div></div><div class="storage"><span>'+found.length+' / 12</span>　选中旧物，翻到背面。</div>',false,'items',6);
 }
@@ -541,7 +709,7 @@ function num(v){
  if(v!=='确定')$('#code-msg').textContent='邱圆的手机　·　合照那天的月和日。';
  if(v==='确定'){
   if(input.value==='0817'){
-   Motion.phoneOK(()=>{hidePanel(false);log('手机','新消息　2 / 3');go('inbox')});
+   Motion.phoneOK(()=>{hidePanel(false);log('手机','新消息　等待接收');go('inbox')});
   }else{$('#code-msg').textContent='日期不对。去拾物里找找合照，或翻翻桌上的杂志。';input.value='';input.focus();Motion.wrong('.lcd')}
  }else{input.value=v==='退格'?input.value.slice(0,-1):(input.value+v).slice(0,4);input.focus();Motion.keyTone(v)}
 }
@@ -555,18 +723,47 @@ function help(){
  '<p>进度自动保存在本机。换设备前，可在存读窗口导出。</p><p class="gold">故事涉及校园排挤、骚扰和抑郁经历。</p>',false,'help',8)
 }
 function credits(){
- panel('制作信息','<p>夏天的背面　／　0.3</p><p>一部发生在深圳湾畔的互动小说。故事里的人物、学校与电台节目均为虚构。</p>'+
+ panel('制作信息','<p>夏天的背面　／　0.4</p><p>一部发生在深圳湾畔的互动小说。故事里的人物、学校与电台节目均为虚构。</p>'+
  '<p>画面与手写片名由 GPT 生图创作。配乐与音效为本作原创。演出排期来自 2006 年 11 月 24 日《南方都市报》。</p>',true,'credits',0)
+}
+// 旧版按行号记录阅读进度。保留已到达的操作界面，改写过的对白从本场重读。
+function legacyCount(t,result){
+ const {f,id,carry:c}=t;
+ const w=Boolean(c||f.listen||f.pause||f.easel||f.laugh||f.name),song=f.song&&f.humming&&f.listen;
+ const lastExtra=!c&&f.laugh||!c&&!f.laugh&&!song&&!f.easel&&!f.pause&&f.name||!w;
+ return ({
+  start:10+ +c+!!f.memoryBand,reel:0,wound:6+ +c,retouch:5,red:1,bay:4,cat:7,shop:7,camera:0,photo:6,qq:7,home:9+!!f.wallet,family:6,print:8+!!f.windowHome,lake:6,
+  sep:9,studio:6,lesson:9,bus:6,busStop:9,poster:7,read:9,radio:3,ontheair:10+!!f.echoTape,dorm:9,inbox:c?12:10,signal:11,contact:f.call?5:4,stairs:3,weekend:f.call?2:3,park:4,
+  above:f.neighbour||f.onDuty?0:4,younger:8,tomorrow:6,tide:4,reverse:0,fold:4,sketch:1,backs:3,shoulder:12,
+  press:11,shoes:10,dec:7,move:f.keptDad?14:15,paper:4,break:14,office:9,meeting:f.file?6:7,water:4,letters:3,visit:10+!!f.band,return:7,landing:1,jan:9,printagain:15,
+  restore:f.draw?4:3,draft:4,fall:4,spill:8,lowtide:4,last:lastExtra?4:3,answer:0,send:2,empty:1,mirror:5,wake:3+!!f.reply+!!f.band,
+  morning:({rest:6,art:10,exam:10,together:12+!!f.onDuty,meta:1})[result]
+ })[id]
+}
+
+function alignEdition(t,n){
+ if(t.revision===4)return;
+ const old=legacyCount(t,n.action.to);
+ if((t.revision!==undefined&&t.revision!==3)||old===undefined||t.i>old||(t.i===old&&typeof n.action==='string'))throw Error();
+ if(t.i===old)t.i=n.lines.length;
+ else{
+  const [name,text]=t.history.at(-1)||[];
+  const offset=n.lines.findIndex(line=>{const [who,content]=split(line);return name===who&&text===content});
+  t.i=offset<0?0:offset;
+ }
+ t.revision=4
 }
 function validate(t){
  const flagsOK=o=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length<=165&&Object.entries(o).every(([k,v])=>/^[a-zA-Z][a-zA-Z0-9]{0,24}$/.test(k)&&!Object.hasOwn(Object.prototype,k)&&v===true);
  const timeOK=x=>typeof x==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x);
  if(!t||t.v!==3||!Number.isSafeInteger(t.lap)||t.lap<1||typeof t.carry!=='boolean'||!flagsOK(t.f))throw Error();
- if(!Number.isFinite(t.time)||typeof t.id!=='string'||!Array.isArray(t.history)||t.history.length>560||t.history.some(r=>!Array.isArray(r)||r.length!==2||r.some(x=>typeof x!=='string'||x.length>500)))throw Error();
+ if(!Number.isFinite(t.time)||typeof t.id!=='string'||!Array.isArray(t.history)||t.history.length>1500||t.history.some(r=>!Array.isArray(r)||r.length!==2||r.some(x=>typeof x!=='string'||x.length>500)))throw Error();
  if(t.echo!==undefined&&!timeOK(t.echo))throw Error();
  if(t.f.reply&&(!t.carry||!timeOK(t.echo)))throw Error();
  const book=story(t),n=book[t.id];
- if(!Object.hasOwn(book,t.id)||!Number.isInteger(t.i)||t.i<0||t.i>n.lines.length||(t.i===n.lines.length&&typeof n.action==='string'))throw Error();
+ if(!Object.hasOwn(book,t.id)||!Number.isInteger(t.i)||t.i<0)throw Error();
+ alignEdition(t,n);
+ if(t.i>n.lines.length||(t.i===n.lines.length&&typeof n.action==='string'))throw Error();
  if(t.progress!==undefined){
   const value=t.progress,type=n.action.kind;
   if(!Number.isFinite(value)||value<0||value>(type==='dial'?1080:type==='knock'?3:100))throw Error();
@@ -648,7 +845,8 @@ function action(command,el){
  if(commands[k])commands[k]()
 }
 document.addEventListener('click',e=>{
- const silent=!soundReady;enableSound();setMini();
+ const silent=!soundReady;const isPlayer=e.target.closest('[data-do=playHome]');
+ if(!isPlayer||silent)enableSound();setMini();
  if(choiceTimer||Motion.locked||e.target.closest('#soundHint,#waiting'))return;
  if(silent&&!mute&&e.target.closest('[data-do=playHome]'))return;
  if(hidden){showScene();return}
@@ -704,8 +902,23 @@ document.addEventListener('keydown',e=>{
  }
 });
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden){EchoDeck.stop(false);stopWinding();for(const audio of Object.values(sound))audio.pause();if(auto&&page==='play'){auto=false;if(!modal)paint(true)}}
- else if(soundReady)music(playing,true);
+ if(document.hidden)suspendSound();
+ else resumeSound();
 });
-window.runSummer=async()=>{await Bank.init();home()};
+function suspendSound(){
+ EchoDeck.stop(false);stopWinding();
+ if(auto&&page==='play'){auto=false;if(!modal)paint(true)}
+ ++mixVersion;cancelAnimationFrame(fadeId);
+ for(const a of Object.values(sound))a.pause()
+}
+function resumeSound(){
+ if(document.hidden)return;
+ if(soundReady)music(playing,true);else primeHome()
+}
+window.addEventListener('pagehide',suspendSound);
+window.addEventListener('pageshow',e=>{if(e.persisted)resumeSound()});
+window.addEventListener('online',()=>{
+ for(const a of Object.values(sound))if(wanted(a)&&(a.error||a.blocked))manualRetry(a)
+});
+window.runSummer=async()=>{primeHome();await Bank.init();home()};
 

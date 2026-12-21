@@ -57,7 +57,7 @@ const Motion=(()=>{
   const t=n.lines[s.i]||'';
   if(t.includes('叮。叮铃。'))fx('cycle');
   if(n.id==='signal'&&s.i===2){fx('sms');window.Signal?.cue('tune')}
-  if(n.id==='inbox'&&(s.i===4||s.i===5))fx('keys',s.i===4?.98:1.12);
+  if(n.id==='inbox'&&/^(暑假　许遥|开学那天　爸爸|送水)\|/.test(t))fx('keys',t.startsWith('暑假')?.98:1.12);
   if(t.includes('两下床架')||t.includes('铁床响了两下')||t.includes('绿门那边敲了两下')){
    fx('knock',.9);later(()=>fx('knock',1.04),260);
    if(t.includes('我敲了三下'))[1090,1300,1510].forEach((ms,j)=>later(()=>fx('knock',.77+.06*j),ms))
@@ -231,7 +231,7 @@ const Motion=(()=>{
   requestAnimationFrame(frame)
  }
  function camera(){
-  return '<div class="finder"><div class="finderTop"><span>●　自拍</span><span>0036　／　0128</span></div><div class="frame"></div><div class="autoFocus"></div><div class="finderFoot"><span>1/125　 F2.8　 ISO 100</span>'+btn('<i></i>','shoot','shutter','aria-label="按下快门"')+'<b>2006.08.17</b></div></div>'
+  return '<div class="finder"><div class="finderTop"><span>●　自拍</span><span>自动对焦</span></div><div class="frame"></div><div class="autoFocus"></div><div class="finderFoot"><span>合照模式</span>'+btn('<i></i>','shoot','shutter','aria-label="按下快门"')+'<b>2006.08.17</b></div></div>'
  }
  function dial(a){
   const v=s.progress||915;
@@ -285,15 +285,19 @@ const Motion=(()=>{
   log('铁床','笃，笃，笃。');window.Signal?.cue('dawn');lockAction=true;
   later(()=>{lockAction=false;go(now().action.to)},still()?30:420)
  }
+ function messages(n){
+  return n.lines.filter(t=>/^(暑假　许遥|开学那天　爸爸|送水)\|/.test(t))
+ }
  function smsPreview(n){
   const at=s.i;
-  if(at<=2)return '<div class="lcd oldText"><strong>收件箱</strong><span>已满</span><small>50 / 50</small></div>';
-  const contact=at<5?0:at<10?1:2;
+  const shown=messages(n).filter(t=>n.lines.indexOf(t)<=at);
+  if(!shown.length)return '<div class="lcd oldText"><strong>收件箱</strong><span>已满</span><small>等待接收</small></div>';
+  const contact=shown.length-1;
   return '<div class="lcd oldText'+(s.carry?' three':'')+'"><strong>收件箱</strong>'+['许遥','爸爸',...(s.carry?['送水']:[])].map((k,j)=>'<b class="'+(contact===j?'selected':'')+'">'+k+'</b>').join('')+'</div>'
  }
  function smsSelect(n){
   const a=n.action;
-  const rows=a.rows.map(([title],j)=>btn('<span>'+title+'</span><strong>'+esc((j===2?n.lines.at(-1):n.lines[4+j]).split('|')[1])+'</strong>','pick:'+j,'option smsRow','style="--i:'+j+'"')).join('');
+  const rows=a.rows.map(([title],j)=>btn('<span>'+title+'</span><strong>'+esc(messages(n)[j].split('|')[1])+'</strong>','pick:'+j,'option smsRow','style="--i:'+j+'"')).join('');
   stage.innerHTML=hud(n)+smsPreview(n)+'<div class="sendBox chrome"><div class="sendHead">'+ic(5)+a.prompt+'</div>'+rows+'</div>';
   const choose=j=>{
    document.querySelectorAll('.oldText b').forEach((b,i)=>b.classList.toggle('selected',i===j));
@@ -316,7 +320,7 @@ const Motion=(()=>{
   if(!$('.finder')||lockAction)return;
   lockAction=true;
   $('.finder').classList.add('taking');fx('shutter');window.Signal?.cue('shutter');
-  later(()=>{s.f.date=true;log('相机','第 36 张　·　08 / 17');lockAction=false;go('photo')},still()?5:465)
+  later(()=>{s.f.date=true;log('相机','合照　·　08 / 17');lockAction=false;go('photo')},still()?5:465)
  }
  function command(k,v,el){
   const keys={wind:()=>{if(!clickGuard)winding(25);clickGuard=false},

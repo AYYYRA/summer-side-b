@@ -312,3 +312,25 @@ button:is(.launcher,.quick button,.tools button):active i{transform:translateY(.
 .option.recordKey:hover:before{transform:none;background:#f95931;box-shadow:0 0 .64cqw #f67336c4}
 .recorder.deciding .tapeRow:has(.decided){filter:brightness(1.08);outline:1px solid #008fe4}
 @keyframes recorderUp{from{opacity:0;transform:translateY(-47%)}to{opacity:1;transform:translateY(-50%)}}
+/* 对话窗、短信和录音共享同一条上边线。 */
+.textbox{--page-height:7.95cqw;--line-step:2.78cqw}
+.textbox .paper{height:var(--page-height);min-height:var(--page-height);align-items:center}
+.textbox .duration{min-width:0;height:calc(2 * var(--line-step));text-wrap:wrap}
+.textbox .prose,.textbox .sample,.textbox.sms .prose,.textbox.sms .sample{line-height:var(--line-step);text-align:left;text-wrap:wrap}
+.textbox .prose{animation:none}
+.textbox .sample{position:absolute;inset:0;clip-path:inset(100%);visibility:visible;pointer-events:none;user-select:none}
+.textbox:not(.ready) .prose span:not(.lit){visibility:hidden}
+@media(max-width:1150px){.textbox{--page-height:8.65cqw;--line-step:3.1cqw}}
+
+/* 章间留白和跨日停格 */
+.splash.section,.splash.passage{animation:titleDissolve var(--pass) ease-in-out both}
+.splash.section{background:linear-gradient(90deg,#041829bd,#10263876 53%,#102b391a);backdrop-filter:blur(.14cqw) saturate(.8)}
+.splash.sleep{background:linear-gradient(100deg,#022137bb,#012a4673 57%,#f3fce609)}
+.splash.section h1{font-size:3.52cqw;letter-spacing:.18em}
+.splash.passage{justify-content:flex-end;padding:0 0 8cqw 8.6cqw;background:linear-gradient(24deg,#06162bb5 0%,#061e3130 46%,transparent 71%);backdrop-filter:none}
+.splash.passage:before{display:none}
+.splash.passage p,.splash.passage h1{animation:timecode .48s ease both}
+.splash.passage p{font-size:1.55cqw;letter-spacing:.22em;color:#fff5de;text-shadow:0 .1cqw .5cqw #061e37}
+.splash.passage h1{margin:.05cqw 0 0;font:normal 2.37cqw/1.55 var(--serif);letter-spacing:.12em}
+:root.still .splash,:root.still .splash *{animation:none!important}
+@media(prefers-reduced-motion:reduce){.splash,.splash *{animation:none!important}}
