@@ -36,8 +36,14 @@ const retryCount=new Map();
 let audioGoals={},mixVersion=0;
 const wanted=a=>a.isClip?EchoDeck.current===a.song:a.loop&&audioGoals[a.song]>0;
 const audible=a=>!!a&&!a.paused&&a.readyState>=2&&a.started;
+const demoKey=k=>k==='summer'?'_start':'_start_'+k;
+const playableLead=k=>k==='summer'?openingAudio:leadIns[k];
+const hasLead=k=>audible(sound[demoKey(k)])&&sound[demoKey(k)].volume>.002;
 function audioSource(name){
- return name==='_start'?openingAudio:soundSrc(name)
+ if(name==='_start')return openingAudio;
+ if(name.startsWith('_start_'))return leadIns[name.slice(7)];
+ if(soundPaths.includes(name)&&leadIns[name])return leadIns[name];
+ return soundSrc(name)
 }
 function beginLoad(a){
  clearTimeout(a.retry);a.retry=0;a.started=false;
@@ -50,8 +56,11 @@ function manualRetry(a){
  if(a.loop)music(playing,true);else playAudio(a)
 }
 function requestAudio(a){
- if(!wanted(a)||document.hidden||a.song==='_start'||a.blocked)return;
- a.blocked=true;Bank.audioAlert(a.song,()=>manualRetry(a));setMini()
+ if(!wanted(a)||document.hidden||a.song.startsWith('_start')||a.blocked)return;
+ a.blocked=true;
+ // 某一层环境声还在下载，不能让它遮住正在演奏的主曲。
+ if(a.isBed&&a.song!=='inband')return;
+ Bank.audioAlert(a.song,()=>manualRetry(a),hasLead(a.song));setMini()
 }
 function broken(a){
  const k=a.song;
@@ -68,12 +77,12 @@ function aud(name,warm=false){
  if(!sound[name]){
   const a=new Audio();
   a.song=name;a.started=false;a.isBed=bedIds.includes(name);
-  if(!Bank.local&&name!=='_start')a.crossOrigin='anonymous';
-  a.loop=Object.hasOwn(tracks,name)||a.isBed||name==='_start';
+  if(!Bank.local&&!name.startsWith('_start')&&!(soundPaths.includes(name)&&leadIns[name]))a.crossOrigin='anonymous';
+  a.loop=Object.hasOwn(tracks,name)||a.isBed||name.startsWith('_start');
   a.preload=warm?'auto':'none';a.volume=0;
   a.addEventListener('playing',()=>{
    a.started=true;a.lastTick=performance.now();a.lastTime=a.currentTime;
-   a.blocked=false;retryCount.delete(name);Bank.clearAudio(name);if(name===playing)setMini();
+   a.blocked=false;retryCount.delete(name);Bank.clearAudio(name);if(name===playing||name===demoKey(playing))setMini();
    if(document.hidden||a.loop&&!wanted(a)&&!a.volume)a.pause()
   });
   a.addEventListener('pause',()=>{if(a.paused)a.started=false});
@@ -99,7 +108,7 @@ function playAudio(a){
 }
 function primeSong(name){
  if(!name||mute||!pref.bg||document.hidden||!Object.hasOwn(tracks,name))return;
- if(name==='summer'&&openingAudio)aud('_start',true);
+ if(playableLead(name))aud(demoKey(name),true);
  aud(name,true)
 }
 function primeHome(){
@@ -112,20 +121,19 @@ function primeHome(){
 function fx(name='click',rate=1,level=1){
  if(mute||!soundReady||!pref.fx||!soundPaths.includes(name)||document.hidden)return;
  const a=aud(name);a.volume=Math.min(1,(pref.fx/52)*timbre[name]*level);
- a.playbackRate=rate;a.preservesPitch=false;a.currentTime=0;playAudio(a)
+ a.playbackRate=rate;a.preservesPitch=false;a.currentTime=0;playAudio(a);
+ clearTimeout(a.late);if(a.readyState<2)a.late=setTimeout(()=>{if(!a.started){a.pause();a.preload='auto'}},520)
 }
 function handover(target,key,duration){
- const serial=++mixVersion;
+ const serial=++mixVersion,leadKey=demoKey(key);
  cancelAnimationFrame(fadeId);
- const next=sound[key],intro=openingAudio&&target[key]?aud('_start',true):sound._start;
- const old=Object.entries(sound).filter(([k,a])=>a.loop&&!a.isBed&&k!==key&&audible(a)&&a.volume>.002).map(([,a])=>a);
+ const next=sound[key],intro=target[key]&&playableLead(key)?aud(leadKey,true):null;
+ const old=Object.values(sound).filter(a=>a.loop&&!a.isBed&&a!==next&&audible(a)&&a.volume>.002);
  const hold=old.length&&!!target[key];
- // If the large file has not arrived, play the opening bars directly from the page.
- const early=!!(target[key]&&intro&&!intro.error&&!audible(next)&&
-  ((next.readyState<3&&!hold)||(!intro.paused&&!old.some(a=>a!==intro))));
+ const early=!!(intro&&!intro.error&&!audible(next)&&(next.readyState<3||!intro.paused));
  if(early){
-  if(intro.paused){intro.currentTime=0;intro.volume=0}
-  target._start=target[key]
+  if(intro.paused&&intro.ended)intro.currentTime=0;
+  target[leadKey]=target[key]
  }
  audioGoals=target;
  for(const [k,a] of Object.entries(sound)){
@@ -138,39 +146,57 @@ function handover(target,key,duration){
    playAudio(a)
   }
  }
- if(!target[key]){duration=Math.min(110,duration)}
+ if(!target[key])duration=Math.min(110,duration);
  const layers=Object.values(sound).filter(a=>a.loop&&(!a.paused||wanted(a)));
- let began=0,matched=false,levels=null;
  const incoming=!!target[key]&&(hold||early);
+ let began=0,matched=false,levels=null,previewBegan=0,previewLevels;
  const apply=(a,v)=>{a.volume=Math.min(1,Math.max(0,v))};
+ function ramp(since,t,ms,from,waiting){
+  const w=Math.max(0,Math.min(1,(t-since)/ms)),s=w*w*(3-2*w);
+  layers.forEach((a,i)=>{
+   const end=waiting&&a===next?0:target[a.song]||0;
+   apply(a,from[i]+(end-from[i])*s);
+   if(w>=1&&!end&&!wanted(a)&&!a.paused)a.pause()
+  });
+  return w<1
+ }
  function tick(t){
   if(mixVersion!==serial||document.hidden)return;
   if(!began){
-   if(incoming&&early&&key==='summer'&&next.readyState>=1&&audible(intro)&&!matched){
-    matched=true;
-    try{if(Math.abs(next.currentTime-intro.currentTime)>.055)next.currentTime=intro.currentTime}catch{}
+   // 等到媒体有可寻址的声音，再把整曲对准当前乐句。缓冲期间只播一种前奏。
+   let waitingForBeat=false;
+   if(early&&audible(intro)&&!matched){
+    // 只修正对 32 kHz CBR 正片的跳转。起点同步或播放本地 WAV 时不移动游标。
+    const at=intro.currentTime+1152/32000;
+    if(Math.abs(next.currentTime-intro.currentTime)<.016&&audible(next))matched=true;
+    else{
+     waitingForBeat=true;
+     const parts=next.buffered;
+     for(let i=0;i<parts.length;i++)if(parts.start(i)<=at&&parts.end(i)>at+.22&&next.readyState>=2){
+      matched=true;
+      try{next.currentTime=at}catch{}
+      break
+     }
+    }
    }
-   if(incoming&&(!audible(next)||next.seeking||!next.currentTime)){
-    // The outgoing theme stays audible while the next file is buffering.
-    if(early&&audible(intro))apply(intro,target[key]);
-    for(const a of layers){
-     if(a===next||a===intro&&early||old.includes(a))continue;
-     if(a.isBed&&wanted(a))apply(a,audioGoals[a.song]);
-     else if(!wanted(a)){apply(a,0);a.pause()}
+   if(incoming&&(waitingForBeat||!audible(next)||next.seeking||!next.currentTime)){
+    if(early&&audible(intro)){
+     if(!previewBegan){previewBegan=t;previewLevels=layers.map(a=>a.volume)}
+     ramp(previewBegan,t,hold?240:65,previewLevels,true);
+    }else{
+     for(const a of layers){
+      if(a===next||a===intro&&early||old.includes(a))continue;
+      if(a.isBed&&wanted(a))apply(a,target[a.song]);
+      else if(!wanted(a)){apply(a,0);a.pause()}
+     }
     }
     fadeId=requestAnimationFrame(tick);return
    }
-   if(early){delete audioGoals._start;duration=key==='summer'?155:550}
+   if(early){delete audioGoals[leadKey];duration=matched?118:290}
    if(!hold&&!early)duration=Math.min(duration,180);
    began=t;levels=layers.map(a=>a.volume)
   }
-  const w=Math.max(0,Math.min(1,(t-began)/duration)),fade=w*w*(3-2*w);
-  layers.forEach((a,i)=>{
-   const end=target[a.song]||0;
-   apply(a,levels[i]+(end-levels[i])*fade);
-   if(w>=1&&!end&&!a.paused)a.pause()
-  });
-  if(w<1)fadeId=requestAnimationFrame(tick)
+  if(ramp(began,t,duration,levels,false))fadeId=requestAnimationFrame(tick)
  }
  fadeId=requestAnimationFrame(tick)
 }
@@ -212,7 +238,7 @@ setInterval(()=>{
   if(a.error){broken(a);continue}
   if(a.paused){playAudio(a);continue}
   if(a.currentTime!==a.lastTime){a.lastTime=a.currentTime;a.lastTick=stamp}
-  else if(stamp-a.lastTick>8500){a.lastTick=stamp;requestAudio(a)}
+  else if(stamp-a.lastTick>(hasLead(a.song)?25000:8500)){a.lastTick=stamp;requestAudio(a)}
  }
 },1300);
 function allMute(){mute=!mute;pref.mute=mute;write('settings',pref);if(mute)for(const o of Object.values(sound))if(!o.loop&&!o.isClip)o.pause();EchoDeck.volume();music(playing,true)}
@@ -294,7 +320,7 @@ function changeTrack(offset){
  music(seq[trackID],true);setMini()
 }
 function miniTitle(){
- const loading=soundReady&&!mute&&!homePause&&pref.bg>0&&playing&&!sound[playing]?.blocked&&!sound[playing]?.started;
+ const loading=soundReady&&!mute&&!homePause&&pref.bg>0&&playing&&!sound[playing]?.blocked&&!sound[playing]?.started&&!audible(sound[demoKey(playing)]);
  return (loading?'正在载入 · ':'')+tracks[playing||'summer']
 }
 function setMini(){
@@ -723,7 +749,7 @@ function help(){
  '<p>进度自动保存在本机。换设备前，可在存读窗口导出。</p><p class="gold">故事涉及校园排挤、骚扰和抑郁经历。</p>',false,'help',8)
 }
 function credits(){
- panel('制作信息','<p>夏天的背面　／　0.4</p><p>一部发生在深圳湾畔的互动小说。故事里的人物、学校与电台节目均为虚构。</p>'+
+ panel('制作信息','<p>夏天的背面　／　0.4.1</p><p>一部发生在深圳湾畔的互动小说。故事里的人物、学校与电台节目均为虚构。</p>'+
  '<p>画面与手写片名由 GPT 生图创作。配乐与音效为本作原创。演出排期来自 2006 年 11 月 24 日《南方都市报》。</p>',true,'credits',0)
 }
 // 旧版按行号记录阅读进度。保留已到达的操作界面，改写过的对白从本场重读。
