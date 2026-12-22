@@ -136,7 +136,7 @@ button:active:not(:disabled){filter:brightness(.94)}
 .phoneKey{position:absolute;width:5.16%;height:5.65%;transform:translate(-50%,-50%);border-radius:.85cqw}
 .phoneKey:hover{background:#fff7bd44;box-shadow:0 0 1.2cqw #ffda8566}
 .phoneKey:active{background:#261d0844}
-.reel{position:absolute;inset:0;animation:appear .4s;background:linear-gradient(0deg,#17150fbd,transparent 20%)}
+.reel{position:absolute;inset:0}
 .spindle{position:absolute;left:29.5%;top:24%;width:13%;height:31%;touch-action:none;cursor:grab}
 .spindle:after{content:"";position:absolute;left:8%;width:84%;aspect-ratio:1;top:25%;border:1px solid #fff3c6;border-radius:50%;box-shadow:0 0 1.55cqw #fff2a8;animation:halo 1.8s infinite}
 .spindle:active{cursor:grabbing}

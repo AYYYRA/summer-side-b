@@ -342,7 +342,8 @@ button:is(.launcher,.quick button,.tools button):active i{transform:translateY(.
 .textbox .prose,.textbox .sample,.textbox.sms .prose,.textbox.sms .sample{line-height:var(--line-step);text-align:left;text-wrap:wrap}
 .textbox .prose{animation:none}
 .textbox .sample{position:absolute;inset:0;clip-path:inset(100%);visibility:visible;pointer-events:none;user-select:none}
-.textbox:not(.ready) .prose span:not(.lit),.itemNote:not(.ready) p span:not(.lit){visibility:hidden}
+.revealing .letter{opacity:0}
+.itemResult.revealing{cursor:pointer}
 .usePrompt{margin:.1cqw 0 1cqw;color:#143f60;letter-spacing:.035em;font:var(--choice-size)/1.6 var(--serif)}
 .itemBar{display:flex;align-items:center;gap:.8cqw;margin:.4cqw 0 -.6cqw;min-height:4.7cqw}
 .itemResult{flex:1;color:#214966;letter-spacing:.035em;font:1.13cqw/1.65 var(--serif)}

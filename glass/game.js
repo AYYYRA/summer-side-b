@@ -1,7 +1,7 @@
 'use strict';
 const $=q=>document.querySelector(q), stage=$('#stage'), layer=$('#layer'), scene=$('#scene');
 const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-const edition='0.5.1',key='summer.back.glass.',temp={};
+const edition='0.5.2',key='summer.back.glass.',temp={};
 let storageOK=true;
 function read(k,fallback=null){
  if(Object.hasOwn(temp,k)&&!storageOK)return structuredClone(temp[k]);
@@ -26,7 +26,7 @@ const known=(keys,dict)=>Array.isArray(keys)?[...new Set(keys.filter(k=>typeof k
 const collection={art:['cover',...known(rawGallery.art,artList).filter(k=>k!=='cover')],end:known(rawGallery.end,endings)};
 const blank=(lap=1,carry=false)=>({v:3,revision:5,memory:memoryOf({carry}),id:'start',i:0,lap,carry,f:carry?{plane:true}:{},history:[],time:Date.now()});
 let s=blank(), page='home', tip=false, auto=false, mute=!!pref.mute, popup=null, modal='', hidden=false;
-let advanceTimer, typer, complete, splashTimer, toastTimer, preview=null, soundReady=false;
+let advanceTimer, typer=null, complete=null, splashTimer, toastTimer, preview=null, soundReady=false;
 // 剧本只读取这一轮的选择与上轮留下的信。逐字显示和普通翻页可以复用同一份场景。
 let liveFrame,liveKey;
 function liveBook(){
@@ -283,7 +283,7 @@ function save(slot='auto'){
 }
 function stopType(){
  stopWinding();Motion.pause();
- clearTimeout(typer);clearTimeout(advanceTimer);clearTimeout(splashTimer);if(currentCut){currentCut.cancel();currentCut=null}if(inDreamCut){window.Signal?.calm();inDreamCut=false}complete=null
+ cancelReveal(true);clearTimeout(advanceTimer);clearTimeout(splashTimer);if(currentCut){currentCut.cancel();currentCut=null}if(inDreamCut){window.Signal?.calm();inDreamCut=false}
 }
 const ic=i=>'<i aria-hidden="true" class="ico i'+i+'"></i>';
 
@@ -326,7 +326,7 @@ const aqua=(t,action,selected=false)=>btn(t,action,'keycap'+(selected?' selected
 function home(){
  if(!Bank.get('cover')||!Bank.get('title')||!Bank.get('icons'))return Bank.gate(['cover','title','icons'],home);
  const warm=page==='home'&&currentArt==='cover'&&!!stage.querySelector('.intro');
- stopType();hidePanel(false);page='home';tip=auto=hidden=false;popup=null;
+ stopType();pausedLine=null;hidePanel(false);page='home';tip=auto=hidden=false;popup=null;
  tuning=null;currentShot='';currentLine='';lastUI='';
  if(!warm||Motion.still())Motion.clear();
  backdrop('cover');theme();effect();
@@ -596,41 +596,89 @@ function setSentence(el,text,runs){
  }
  el.classList.toggle('balance',!split&&chars.length<=51);
  if(split){
-  const tail=document.createElement('span');tail.className='phrase lit';
+  const tail=document.createElement('span');tail.className='phrase';
   if(runs){tail.append(...runs.slice(split));el.replaceChildren(...runs.slice(0,split),tail)}
   else{tail.textContent=chars.slice(split).join('');el.replaceChildren(chars.slice(0,split).join(''),tail)}
  }else if(runs)el.replaceChildren(...runs);else el.textContent=text
 }
-function revealText(box,el,text,immediate=false,lead=0,done=()=>{}){
- clearTimeout(typer);box.classList.remove('ready');
- const finish=()=>{
-  if(complete!==finish)return;
-  clearTimeout(typer);complete=null;box.classList.add('ready');done()
- };
- complete=finish;
- if(immediate||pref.speed===0||!text){setSentence(el,text);return finish()}
- const runs=Array.from(text,c=>{
-  const part=document.createElement('span');part.textContent=c;return part
+// 显字只改字面的透明度。窗口、换行和末尾的翻页键在第一帧就已排好。
+let pausedLine=null;
+function cancelReveal(remember=false){
+ if(!typer)return;
+ if(remember&&typer.line){
+  pausedLine={...typer.line,position:Math.max(0,typer.elapsed/typer.speed)}
+ }
+ cancelAnimationFrame(typer.frame);
+ typer=null;complete=null
+}
+function readingBeat(chars,j){
+ const ch=chars[j],next=chars[j+1];
+ // 句读和收引号靠在一起，停顿留给后面的词。
+ if('”’》）】'.includes(next)||ch==='…'&&next==='…')return .72;
+ const mark='”’》）】'.includes(ch)?chars[j-1]:ch;
+ return '。？！…'.includes(mark)?3.5:'，、：；'.includes(mark)?2.05:/\s/.test(ch)?.62:1
+}
+function revealText(box,el,text,{immediate=false,lead=0,resume,done}={}){
+ cancelReveal();
+ box.classList.remove('ready');
+ el.classList.remove('revealing');
+ const speed=pref.speed;
+ if(immediate||!speed||!text){
+  setSentence(el,text);box.classList.add('ready');done?.();return
+ }
+ const chars=Array.from(text),starts=[];
+ let when=0;
+ const runs=chars.map((ch,j)=>{
+  const part=document.createElement('span');
+  part.className='letter';part.textContent=ch;
+  starts.push(when);when+=speed*readingBeat(chars,j);
+  return part
  });
+ el.classList.add('revealing');
  setSentence(el,text,runs);
- let j=0;
- const next=()=>{
-  if(!el.isConnected||complete!==finish)return;
-  const part=runs[j++];part.className='lit';
-  if(j>=runs.length)return finish();
-  const c=part.textContent,w='。？！'.includes(c)?5:'……'.includes(c)?4.5:'，、：'.includes(c)?2.6:' ”’.'.includes(c)?.55:1;
-  typer=setTimeout(next,pref.speed*w)
+ // 相邻字交叠渐显。每帧只更新正在由淡转实的几个字，不给每个字启动一个计时器。
+ const fade=Math.min(196,Math.max(75,speed*3.5+42));
+ const flow=typer={speed,frame:0,last:null,
+  line:el.classList.contains('prose')?{owner:s,key:currentLine,text}:null,
+  elapsed:resume?resume.position*speed:Motion.still()?0:-lead
  };
- if(lead&&!Motion.still())typer=setTimeout(next,lead);else next()
+ let first=0;
+ const finish=complete=()=>{
+  if(flow!==typer)return;
+  cancelReveal();
+  // 提前补全时清掉仍处于半透明的几个字，尚未显示的字随父级一并显出。
+  for(let i=first;i<runs.length&&starts[i]<=flow.elapsed;i++)runs[i].style.removeProperty('opacity');
+  el.classList.remove('revealing');box.classList.add('ready');done?.()
+ };
+ function draw(){
+  for(let i=first;i<runs.length&&starts[i]<=flow.elapsed;i++){
+   const x=(flow.elapsed-starts[i])/fade;
+   if(x>=1){runs[i].style.opacity='1';first=i+1}
+   else runs[i].style.opacity=String(x*x*(3-2*x))
+  }
+  if(first===runs.length)return finish();
+  flow.frame=requestAnimationFrame(tick)
+ }
+ function tick(now){
+  if(typer!==flow)return;
+  if(!el.isConnected)return cancelReveal();
+  if(flow.last!=null)flow.elapsed+=Math.min(100,Math.max(0,now-flow.last));
+  flow.last=now;
+  draw()
+ }
+ // 恢复阅读时同步绘回已经显示的部分，避免先闪空一帧。
+ if(resume)draw();else flow.frame=requestAnimationFrame(tick)
 }
 function readLine(who,text,immediate,lead=0){
+ const resume=immediate&&pausedLine?.owner===s&&pausedLine.key===currentLine&&pausedLine.text===text?pausedLine:null;
+ pausedLine=null;
  $('.sample').textContent=text;
  const next=$('.advance');next.setAttribute('aria-label','显示完整句子');
- revealText($('.textbox'),$('.prose'),text,immediate,lead,()=>{
+ revealText($('.textbox'),$('.prose'),text,{immediate:immediate&&!resume,lead,resume,done(){
   next.setAttribute('aria-label',popup&&!popup.more.length&&!popup.to?'返回场景':'下一句');
   if(lastWord())return silence();
   if(auto&&!modal&&!popup&&!hidden)advanceTimer=setTimeout(forward,(1020+text.length*70)*(1.6-pref.pace*.012))
- })
+ }})
 }
 const chapterStarts={start:1,sep:2,press:3,appointment:3,apptRoll:4,lake:4,bus:4,above:4,lowtide:4,oneNight:4,wake:5};
 const cuts={
@@ -732,6 +780,7 @@ function compose(n,a,atAction,art,immediate){
  currentShot=n.id;lastUI=ui;
  if(hidden){stage.innerHTML='';return}
  if(intertitle(n,art,isNew,immediate,was))return;
+ if(ui!=='line'&&ui!=='observe')pausedLine=null;
  currentLine=lineID;
  if(ui==='line'||ui==='observe'){
   const [who,text]=popup?[popup.who,popup.text]:split(n.lines[s.i]);
@@ -758,8 +807,8 @@ function compose(n,a,atAction,art,immediate){
   if(!popup&&newLine){Motion.line(n,who);EchoDeck.recall(n)}
   box.classList.toggle('sms',/短信|消息|验证/.test(who));
   box.classList.toggle('air',/播|听力|· 录音|夜航/.test(who));
-  const lead=popLead(n,isNew&&!first);
-  return readLine(who,text,immediate,popup?0:lead)
+   const lead=popup?(sameLine?0:155):popLead(n,isNew&&!first);
+   return readLine(who,text,immediate,lead)
  }
  if(ui==='choice'){
   if(n.id==='inbox')return Motion.smsSelect(n);
@@ -788,7 +837,7 @@ function showScene(){hidden=!hidden;paint(true)}
 
 function hidePanel(redraw=true){
  if(modal==='code'){tip=false;Motion.disarmPhone()}
- if(modal==='items'){itemTarget=-1;clearTimeout(typer);complete=null}
+ if(modal==='items'){itemTarget=-1;cancelReveal()}
  layer.innerHTML='';modal='';stage.inert=false;albumMuted=false;preview=null;
  if(redraw){if(page==='play')paint(true);else home()}
 }
@@ -920,8 +969,11 @@ function turnItem(k){
  const page=$('.itemNote'),{body,back}=itemCaption(k);
  page.innerHTML=body;
  const use=$('.itemBar .primary');
- if(use){use.disabled=false;use.dataset.do='use:'+k;$('.itemResult').textContent=''}
- revealText(page,page.querySelector('p'),back);
+ if(use){
+  use.disabled=false;use.dataset.do='use:'+k;
+  const note=$('.itemResult');note.replaceChildren();note.classList.remove('revealing');delete note.dataset.do
+ }
+ revealText(page,page.querySelector('p'),back,{lead:108});
  icon.focus({preventScroll:true})
 }
 function items(selected='',index=-1){
@@ -936,7 +988,7 @@ function items(selected='',index=-1){
  const prompt=use?'<div class="usePrompt">'+esc(use.prompt)+'</div>':'';
  const foot=use?'<div class="itemBar"><span class="itemResult" role="status"></span>'+flat('放回去','close')+btn('使用','use:'+item,'flat primary',item?'':'disabled')+'</div>':'<div class="storage"><span>'+found.length+' / '+inv.length+'</span>　选中旧物，翻到背面。'+(s.carry&&Object.keys(underprint).some(k=>s.memory?.knows[k])?flat('读上一回的纸背','logs:paper'):'')+'</div>';
  panel('拾物　·　'+(use?ctx.target.label:'第 '+s.lap+' 次夏天'),prompt+'<div class="drawer"><div class="boxes">'+list+'</div><div class="itemNote">'+note+'</div></div>'+foot,false,'items',6);
- revealText($('.itemNote'),$('.itemNote p'),back,!item);
+ revealText($('.itemNote'),$('.itemNote p'),back,{immediate:!!use&&!item,lead:165});
  const current=$('.boxes .picked')||$('.boxes button');
  if(current)current.focus({preventScroll:true})
 }
@@ -948,8 +1000,9 @@ function useItem(k){
  const resultUsed=usedPage(r,k);
  if(!resultUsed){
   if(complete)complete();
-  const result=$('.itemResult');
-  result.textContent=r.use.misses?.[k]||({key:'锁眼太窄了。铅笔盒里还有一件东西，拿出来时凉凉的。',busTicket:'售票员把打孔钳一合。“你再找找，刚才座位上那张黄的呢？”',plane:'玻璃上还有半个圆。得找件带着另半个圆的东西。',pencil:'齿轮转不动。得找支有棱有角的笔。'})[r.use.key]||'再把带来的东西摊开看一看。';
+  const result=$('.itemResult');result.dataset.do='readnote';
+  const notice=r.use.misses?.[k]||({key:'锁眼太窄了。铅笔盒里还有一件东西，拿出来时凉凉的。',busTicket:'售票员把打孔钳一合。“你再找找，刚才座位上那张黄的呢？”',plane:'玻璃上还有半个圆。得找件带着另半个圆的东西。',pencil:'齿轮转不动。得找支有棱有角的笔。'})[r.use.key]||'再把带来的东西摊开看一看。';
+  revealText(result,result,notice,{lead:90});
   Motion.wrong('.itemNote');return
  }
  hidePanel(false);observe(target,resultUsed,j,k===r.use.key?undefined:k)
@@ -962,7 +1015,8 @@ function onItemKey(e,k){
   const delta=k==='arrowleft'||k==='arrowup'?-1:1;
   keys[i<0?0:(i+delta+keys.length)%keys.length].focus();return true
  }
- if(k===' '&&complete&&(i<0?!e.target.closest('button'):keys[i].classList.contains('picked'))){
+ const reading=i<0?!e.target.closest('button'):keys[i].classList.contains('picked');
+ if((k===' '||k==='enter')&&complete&&reading){
   e.preventDefault();action('readnote');return true
  }
  if(k==='enter'&&itemTarget>=0&&((i>=0&&keys[i].classList.contains('picked'))||(e.target=== $('.m-items .sheet')&&$('.boxes .picked')))){
@@ -1270,7 +1324,10 @@ document.addEventListener('wheel',e=>{
 },{passive:true});
 document.addEventListener('keydown',e=>{
  if(choiceTimer||Motion.locked)return e.preventDefault();
- if(e.key==='Control'&&!e.repeat&&page==='play'&&!modal){enableSound();return fastRead()}
+ if(e.key==='Control'&&!e.repeat&&page==='play'){
+  if(modal==='items'&&complete)return action('readnote');
+  if(!modal){enableSound();return fastRead()}
+ }
  if(e.repeat&&['Enter',' '].includes(e.key)&&!e.target.matches('input'))return e.preventDefault();
  if(e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
  const k=e.key.toLowerCase();
@@ -1304,6 +1361,7 @@ document.addEventListener('keydown',e=>{
  }
 });
 document.addEventListener('visibilitychange',()=>{
+ if(typer)typer.last=null;
  if(document.hidden)suspendSound();
  else resumeSound();
 });

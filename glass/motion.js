@@ -230,6 +230,21 @@ const Motion=(()=>{
   if(v===100)panel.classList.add('rewound')
  }
 
+ // 带圈、铅笔和带芯是同一张底片的一部分。按背景当前的播放位置接入，
+ // 关闭菜单或恢复界面时，如果背景已经显完，就不再淡入一次。
+ function followBackdrop(node){
+  if(still()||!node?.animate)return;
+  const frame=document.querySelector('#scene')?.lastElementChild;
+  const fade=frame?.getAnimations?.().find(a=>a.animationName==='appear'&&a.playState==='running');
+  if(!fade)return;
+  const dissolve=node.animate(fade.effect.getKeyframes(),{...fade.effect.getTiming(),fill:'backwards'});
+  if(fade.startTime!=null)dissolve.startTime=fade.startTime;
+  else if(fade.currentTime)dissolve.currentTime=fade.currentTime;
+  // 过场中改成静止模式时，背景会立即取消这次淡入。
+  const remove=()=>dissolve.cancel();
+  fade.addEventListener('cancel',remove,{once:true});
+  dissolve.onfinish=dissolve.oncancel=()=>fade.removeEventListener('cancel',remove)
+ }
  function reel(){
   return '<div class="reel">'+
    '<div class="reelCrop left">'+imageTag('fixed')+'</div><div class="reelCrop right">'+imageTag('fixed')+'</div>'+
@@ -400,7 +415,10 @@ const Motion=(()=>{
   const screens={reel,camera,knock,wipe,dial};
   if(!screens[a.kind])throw Error('未识别的场景 '+a.kind);
   stage.innerHTML=hud(n)+hintBar(a)+screens[a.kind](a);
-  if(a.kind==='reel'){updateReel();if(s.progress>=100)settleReel()}
+  if(a.kind==='reel'){
+   updateReel();followBackdrop($('.reel'));
+   if(s.progress>=100)settleReel()
+  }
   if(a.kind==='wipe'){
    const canvas=window.Signal?.exposure(Bank.get(a.other));if(canvas)$('.across').replaceChildren(canvas);
    updateWipe(s.progress||0)
